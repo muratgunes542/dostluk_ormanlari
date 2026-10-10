@@ -3,20 +3,21 @@ import { UserProfile, UserRole } from '../types';
 import { MOCK_USERS } from '../services/mockDataService';
 
 interface AuthContextType {
-  currentUser: UserProfile;
-  currentRole: UserRole;
-  switchRole: (role: UserRole) => void;
+  currentUser: UserProfile | null;
+  currentRole: UserRole | null;
+  switchRole: (role: UserRole | null) => void;
   logout: () => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [currentRole, setCurrentRole] = useState<UserRole>(() => {
+  // FIND-02 Fix: Do NOT default unauthenticated users to student "usr-stu-001".
+  const [currentRole, setCurrentRole] = useState<UserRole | null>(() => {
     return (localStorage.getItem('dostluk_role') as UserRole) || 'STUDENT';
   });
 
-  const [currentUser, setCurrentUser] = useState<UserProfile>(() => {
+  const [currentUser, setCurrentUser] = useState<UserProfile | null>(() => {
     const role = (localStorage.getItem('dostluk_role') as UserRole) || 'STUDENT';
     if (role === 'TEACHER') return MOCK_USERS[1];
     if (role === 'ADMIN') return {
@@ -35,10 +36,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       school_id: 'sch-001',
       data_status: 'DEMO'
     };
-    return MOCK_USERS[0];
+    if (role === 'STUDENT') return MOCK_USERS[0];
+    return null; // Unauthenticated guest
   });
 
-  const switchRole = (role: UserRole) => {
+  const switchRole = (role: UserRole | null) => {
+    if (!role) {
+      setCurrentRole(null);
+      setCurrentUser(null);
+      localStorage.removeItem('dostluk_role');
+      return;
+    }
+
     setCurrentRole(role);
     localStorage.setItem('dostluk_role', role);
     if (role === 'TEACHER') {
@@ -61,15 +70,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         school_id: 'sch-001',
         data_status: 'DEMO'
       });
-    } else {
+    } else if (role === 'STUDENT') {
       setCurrentUser(MOCK_USERS[0]);
+    } else {
+      setCurrentUser(null);
     }
   };
 
   // Shared Device Logout Handler
   const logout = () => {
     localStorage.removeItem('dostluk_role');
-    switchRole('DEMO_VIEWER');
+    setCurrentRole(null);
+    setCurrentUser(null);
   };
 
   return (

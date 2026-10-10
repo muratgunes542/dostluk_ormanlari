@@ -90,7 +90,7 @@ export const AddMeasurementModal: React.FC<AddMeasurementModalProps> = ({ isOpen
     );
   };
 
-  // Photo URL / File Size Check (5MB Max)
+  // FIND-01 Fix: URL Text Input validation
   const handlePhotoUrlChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value;
     setPhotoUrl(val);
@@ -118,6 +118,12 @@ export const AddMeasurementModal: React.FC<AddMeasurementModalProps> = ({ isOpen
     const lng = parseFloat(longitude);
     if (isNaN(lat) || isNaN(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
       setValidationError('Geçersiz coğrafi koordinat değerleri. Enlem -90/90, boylam -180/180 arasında olmalıdır.');
+      return;
+    }
+
+    // Validation 4: URL Format check if provided
+    if (photoUrl && !photoUrl.startsWith('http://') && !photoUrl.startsWith('https://')) {
+      setValidationError('Görsel adresi geçerli bir URL olmalıdır (http:// veya https://).');
       return;
     }
 
@@ -256,9 +262,9 @@ export const AddMeasurementModal: React.FC<AddMeasurementModalProps> = ({ isOpen
           <div>
             <label className="block font-bold text-slate-700 mb-1 flex items-center justify-between">
               <span className="flex items-center gap-1">
-                <ImageIcon className="w-3.5 h-3.5 text-slate-500" /> Fotoğraf URL / Görsel Bağlantısı
+                <ImageIcon className="w-3.5 h-3.5 text-slate-500" /> Fotoğraf URL Metni
               </span>
-              <span className="text-[10px] text-slate-400 font-normal">Maks. 5MB Fotoğraf Sınırı</span>
+              <span className="text-[10px] text-slate-500 italic">URL Metni Doğrulaması</span>
             </label>
             <input
               type="url"

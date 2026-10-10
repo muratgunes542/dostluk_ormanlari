@@ -54,56 +54,98 @@ const ScienceContext = createContext<ScienceContextType | undefined>(undefined);
 
 export const ScienceProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { currentUser } = useAuth();
-  const userId = currentUser.id || 'usr-stu-001';
+  const userId = currentUser?.id || 'unauthenticated';
 
-  // User-scoped LocalStorage Key isolation to prevent data leakage on shared tablets
+  // FIND-02 Fix: If unauthenticated, do NOT load private student data from localStorage!
   const [questions, setQuestions] = useState<ResearchQuestion[]>(() => {
+    if (!currentUser) return [];
     const saved = localStorage.getItem(`dostluk_questions_${userId}`);
     return saved ? JSON.parse(saved) : MOCK_RESEARCH_QUESTIONS;
   });
 
   const [observations, setObservations] = useState<Observation[]>(() => {
+    if (!currentUser) return [];
     const saved = localStorage.getItem(`dostluk_observations_${userId}`);
     return saved ? JSON.parse(saved) : MOCK_OBSERVATIONS;
   });
 
   const [measurements, setMeasurements] = useState<Measurement[]>(() => {
+    if (!currentUser) return [];
     const saved = localStorage.getItem(`dostluk_measurements_${userId}`);
     return saved ? JSON.parse(saved) : MOCK_MEASUREMENTS;
   });
 
   const [mapPoints, setMapPoints] = useState<MapPoint[]>(() => {
+    if (!currentUser) return [];
     const saved = localStorage.getItem(`dostluk_mapPoints_${userId}`);
     return saved ? JSON.parse(saved) : MOCK_MAP_POINTS;
   });
 
   const [rubricScores, setRubricScores] = useState<RubricScore[]>(() => {
+    if (!currentUser) return [];
     const saved = localStorage.getItem(`dostluk_rubricScores_${userId}`);
     return saved ? JSON.parse(saved) : MOCK_RUBRIC_SCORES;
   });
 
   const [comparisons] = useState<SisterSchoolComparison[]>(MOCK_SISTER_SCHOOL_COMPARISONS);
 
-  // Sync state to User-Scoped LocalStorage for Refresh Persistence & Shared Device Safety
+  // Reload data whenever currentUser changes
   useEffect(() => {
-    localStorage.setItem(`dostluk_questions_${userId}`, JSON.stringify(questions));
-  }, [questions, userId]);
+    if (!currentUser) {
+      setQuestions([]);
+      setObservations([]);
+      setMeasurements([]);
+      setMapPoints([]);
+      setRubricScores([]);
+      return;
+    }
+
+    const savedQ = localStorage.getItem(`dostluk_questions_${userId}`);
+    setQuestions(savedQ ? JSON.parse(savedQ) : MOCK_RESEARCH_QUESTIONS);
+
+    const savedObs = localStorage.getItem(`dostluk_observations_${userId}`);
+    setObservations(savedObs ? JSON.parse(savedObs) : MOCK_OBSERVATIONS);
+
+    const savedM = localStorage.getItem(`dostluk_measurements_${userId}`);
+    setMeasurements(savedM ? JSON.parse(savedM) : MOCK_MEASUREMENTS);
+
+    const savedMP = localStorage.getItem(`dostluk_mapPoints_${userId}`);
+    setMapPoints(savedMP ? JSON.parse(savedMP) : MOCK_MAP_POINTS);
+
+    const savedRub = localStorage.getItem(`dostluk_rubricScores_${userId}`);
+    setRubricScores(savedRub ? JSON.parse(savedRub) : MOCK_RUBRIC_SCORES);
+  }, [currentUser, userId]);
+
+  // Sync state to User-Scoped LocalStorage ONLY when authenticated
+  useEffect(() => {
+    if (currentUser) {
+      localStorage.setItem(`dostluk_questions_${userId}`, JSON.stringify(questions));
+    }
+  }, [questions, currentUser, userId]);
 
   useEffect(() => {
-    localStorage.setItem(`dostluk_observations_${userId}`, JSON.stringify(observations));
-  }, [observations, userId]);
+    if (currentUser) {
+      localStorage.setItem(`dostluk_observations_${userId}`, JSON.stringify(observations));
+    }
+  }, [observations, currentUser, userId]);
 
   useEffect(() => {
-    localStorage.setItem(`dostluk_measurements_${userId}`, JSON.stringify(measurements));
-  }, [measurements, userId]);
+    if (currentUser) {
+      localStorage.setItem(`dostluk_measurements_${userId}`, JSON.stringify(measurements));
+    }
+  }, [measurements, currentUser, userId]);
 
   useEffect(() => {
-    localStorage.setItem(`dostluk_mapPoints_${userId}`, JSON.stringify(mapPoints));
-  }, [mapPoints, userId]);
+    if (currentUser) {
+      localStorage.setItem(`dostluk_mapPoints_${userId}`, JSON.stringify(mapPoints));
+    }
+  }, [mapPoints, currentUser, userId]);
 
   useEffect(() => {
-    localStorage.setItem(`dostluk_rubricScores_${userId}`, JSON.stringify(rubricScores));
-  }, [rubricScores, userId]);
+    if (currentUser) {
+      localStorage.setItem(`dostluk_rubricScores_${userId}`, JSON.stringify(rubricScores));
+    }
+  }, [rubricScores, currentUser, userId]);
 
   // Transferred Question for Day 2 Research
   const transferredQuestion = questions.find(
@@ -111,6 +153,7 @@ export const ScienceProvider: React.FC<{ children: React.ReactNode }> = ({ child
   );
 
   const addQuestion = (questionText: string, coreId: string, activityId?: string) => {
+    if (!currentUser) return;
     const newQ: ResearchQuestion = {
       id: `q-${Date.now()}`,
       student_id: 'stu-001',
