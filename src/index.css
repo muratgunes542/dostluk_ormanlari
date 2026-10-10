@@ -1,0 +1,104 @@
+:root {
+  --font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+
+  /* Doğa ve Bilim Temalı Renk Paleti */
+  --color-forest-900: #143823;
+  --color-forest-800: #1b4d3e;
+  --color-forest-700: #2a6f47;
+  --color-forest-600: #3b8b59;
+  --color-forest-500: #4da66b;
+  --color-forest-100: #e8f5ed;
+  --color-forest-50: #f2f9f4;
+
+  --color-earth-800: #4a2c11;
+  --color-earth-600: #7a4a21;
+  --color-earth-100: #f5eedf;
+
+  --color-sky-600: #0284c7;
+  --color-sky-100: #e0f2fe;
+
+  --color-sun-500: #eab308;
+  --color-sun-100: #fef9c3;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-family);
+  background-color: #f8fafa;
+  color: #1e293b;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Custom Scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #f1f5f9;
+}
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+/* Glassmorphism Cards */
+.nature-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+  transition: all 0.2s ease-in-out;
+}
+
+.nature-card:hover {
+  box-shadow: 0 4px 12px rgba(27,77,62,0.08);
+  border-color: #cbd5e1;
+}
+
+.badge-demo {
+  background-color: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fde68a;
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 0.15rem 0.5rem;
+  border-radius: 9999px;
+}
+
+/* Custom Leaflet Map Container styling */
+.leaflet-container {
+  font-family: var(--font-family);
+  border-radius: 1rem;
+}
+
+/* Print CSS Rules for A4 Landscape Certificate & Portfolio */
+@media print {
+  @page {
+    size: A4 landscape;
+    margin: 10mm;
+  }
+
+  header, footer, nav, button, .print\:hidden {
+    display: none !important;
+  }
+
+  body {
+    background-color: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  .nature-card {
+    box-shadow: none !important;
+    border: 1px solid #cbd5e1 !important;
+    page-break-inside: avoid;
+  }
+
+  a {
+    text-decoration: none !important;
+    color: inherit !important;
+  }
+}
