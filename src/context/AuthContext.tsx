@@ -12,13 +12,17 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  // FIND-02 Fix: Do NOT default unauthenticated users to student "usr-stu-001".
+  // FIND-02 Fix: Initial state does NOT default to 'STUDENT' if dostluk_role is null.
   const [currentRole, setCurrentRole] = useState<UserRole | null>(() => {
-    return (localStorage.getItem('dostluk_role') as UserRole) || 'STUDENT';
+    const savedRole = localStorage.getItem('dostluk_role');
+    return savedRole ? (savedRole as UserRole) : null; // Unauthenticated guest on fresh load
   });
 
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(() => {
-    const role = (localStorage.getItem('dostluk_role') as UserRole) || 'STUDENT';
+    const savedRole = localStorage.getItem('dostluk_role');
+    if (!savedRole) return null; // Unauthenticated guest
+
+    const role = savedRole as UserRole;
     if (role === 'TEACHER') return MOCK_USERS[1];
     if (role === 'ADMIN') return {
       id: 'usr-admin-001',
@@ -37,7 +41,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       data_status: 'DEMO'
     };
     if (role === 'STUDENT') return MOCK_USERS[0];
-    return null; // Unauthenticated guest
+    return null;
   });
 
   const switchRole = (role: UserRole | null) => {
