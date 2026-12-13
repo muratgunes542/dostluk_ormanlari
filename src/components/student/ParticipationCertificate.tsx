@@ -8,6 +8,20 @@ export const ParticipationCertificate: React.FC = () => {
   const { currentUser } = useAuth();
   const { questions, observations } = useScience();
 
+  if (!currentUser) {
+    return (
+      <div className="max-w-5xl mx-auto nature-card p-8 bg-white border border-emerald-200 rounded-2xl shadow-md text-center space-y-4">
+        <div className="w-12 h-12 bg-amber-100 text-amber-800 rounded-full flex items-center justify-center mx-auto">
+          <Award className="w-6 h-6" />
+        </div>
+        <h2 className="text-lg font-bold text-slate-900">Katılım Belgesi İçin Oturum Gerekli</h2>
+        <p className="text-xs text-slate-600">
+          Bilimsel araştırma katılım belgenizi görüntülemek için lütfen öğrenci olarak oturum açın.
+        </p>
+      </div>
+    );
+  }
+
   // Rule 2: Dynamic Active Student and School
   const studentQuestions = questions.filter(q => q.student_id === 'stu-001' || currentUser.role === 'STUDENT');
   const studentObservations = observations.filter(o => o.student_id === 'stu-001' || currentUser.role === 'STUDENT');

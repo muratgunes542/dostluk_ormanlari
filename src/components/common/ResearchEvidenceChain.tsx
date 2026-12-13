@@ -27,6 +27,20 @@ export const ResearchEvidenceChain: React.FC<ResearchEvidenceChainProps> = ({ qu
 
   const activeQuestion = question || questions[0];
 
+  if (!currentUser) {
+    return (
+      <div className="nature-card p-6 bg-white border border-emerald-200 rounded-2xl shadow-md text-center space-y-3">
+        <div className="w-10 h-10 bg-emerald-100 text-emerald-800 rounded-full flex items-center justify-center mx-auto">
+          <TreeDeciduous className="w-5 h-5" />
+        </div>
+        <h3 className="font-bold text-base text-slate-900">Oturum Açılması Gerekiyor</h3>
+        <p className="text-xs text-slate-600">
+          Kanıt zincirini görüntülemek için lütfen üst menüden bir kullanıcı rolü seçin.
+        </p>
+      </div>
+    );
+  }
+
   // Filter student evidence dynamically (Rule 1: Dynamic Active Student, NO HARDCODED NAME)
   const studentObservations = observations.filter(o => o.student_id === 'stu-001' || currentUser.role === 'STUDENT');
   const studentMeasurements = measurements;

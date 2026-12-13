@@ -142,10 +142,11 @@ export const Navbar: React.FC = () => {
             <GraduationCap className="w-4 h-4 text-amber-400 shrink-0" />
             <span className="text-[11px] text-emerald-200 hidden lg:inline font-medium">Rol:</span>
             <select
-              value={currentRole}
-              onChange={(e) => switchRole(e.target.value as UserRole)}
+              value={currentRole || ''}
+              onChange={(e) => switchRole(e.target.value ? (e.target.value as UserRole) : null)}
               className="bg-emerald-900 text-emerald-100 text-xs font-semibold rounded px-2 py-1 outline-none border border-emerald-700 cursor-pointer"
             >
+              <option value="">Rol Seçilmedi (Misafir)</option>
               <option value="STUDENT">Öğrenci (Ada)</option>
               <option value="TEACHER">Öğretmen (Selin Öğr.)</option>
               <option value="ADMIN">Yönetici (Admin)</option>

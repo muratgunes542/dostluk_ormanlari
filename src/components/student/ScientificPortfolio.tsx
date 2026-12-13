@@ -18,7 +18,6 @@ import {
   Compass,
   AlertCircle
 } from 'lucide-react';
-import { ResponsiveContainer, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Radar } from 'react-chartjs-2'; // or recharts
 import { ResponsiveContainer as ReResponsive, RadarChart as ReRadarChart, PolarGrid as ReGrid, PolarAngleAxis as ReAngleAxis, PolarRadiusAxis as ReRadiusAxis, Radar as ReRadar } from 'recharts';
 import { useAuth } from '../../context/AuthContext';
 import { useScience } from '../../context/ScienceContext';
@@ -27,6 +26,20 @@ import { MOCK_LEARNING_DIMENSIONS, MOCK_SCHOOLS } from '../../services/mockDataS
 export const ScientificPortfolio: React.FC = () => {
   const { currentUser } = useAuth();
   const { questions, observations, measurements, mapPoints, rubricScores, comparisons, transferredQuestion } = useScience();
+
+  if (!currentUser) {
+    return (
+      <div className="max-w-5xl mx-auto nature-card p-8 bg-white border border-emerald-200 rounded-2xl shadow-md text-center space-y-4">
+        <div className="w-12 h-12 bg-emerald-100 text-emerald-800 rounded-full flex items-center justify-center mx-auto">
+          <BookOpen className="w-6 h-6" />
+        </div>
+        <h2 className="text-lg font-bold text-slate-900">Portfolyo İçin Oturum Gerekli</h2>
+        <p className="text-xs text-slate-600">
+          Öğrenci bilimsel araştırma portfolyonuzu görüntülemek için lütfen oturum açın.
+        </p>
+      </div>
+    );
+  }
 
   // Rule 1: Dynamic Active Student Filtering
   const studentQuestions = questions.filter(q => q.student_id === 'stu-001' || currentUser.role === 'STUDENT');
