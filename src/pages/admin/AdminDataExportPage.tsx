@@ -17,15 +17,15 @@ export const AdminDataExportPage: React.FC = () => {
 
   const [exportMessage, setSavedSuccess] = useState<string | null>(null);
 
-  if (!currentUser) {
+  if (!currentUser || currentUser.role !== 'ADMIN') {
     return (
       <div className="max-w-7xl mx-auto px-4 py-12 nature-card bg-white border border-rose-200 rounded-2xl shadow-md text-center space-y-4">
         <div className="w-12 h-12 bg-rose-100 text-rose-800 rounded-full flex items-center justify-center mx-auto">
           <ShieldCheck className="w-6 h-6" />
         </div>
-        <h2 className="text-lg font-bold text-slate-900">Yönetici Yetkilendirmesi Gerekli</h2>
+        <h2 className="text-lg font-bold text-slate-900">Erişim Reddedildi</h2>
         <p className="text-xs text-slate-600">
-          Veri dışa aktarma paneline erişmek için lütfen yönetici veya öğretmen olarak oturum açın.
+          Bu sayfaya yalnızca ADMIN yetkisine sahip yöneticiler erişebilir. DEMO_VIEWER ve öğrenciler veri dışa aktaramaz.
         </p>
       </div>
     );

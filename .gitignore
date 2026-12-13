@@ -29,3 +29,10 @@ dist-ssr
 !.env.example
 
 vite.config.js.bak
+
+# Local database files
+data/*.db
+data/*.db-*
+local.db
+local.db-*
+
