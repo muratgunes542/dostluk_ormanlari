@@ -20,6 +20,10 @@ import { TeacherDashboard } from './pages/teacher/TeacherDashboard';
 import { TeacherMonitoringPage } from './pages/teacher/TeacherMonitoringPage';
 import { AdminDashboard } from './pages/admin/AdminDashboard';
 import { AdminDataExportPage } from './pages/admin/AdminDataExportPage';
+import { StudentReflectionForm } from './components/forms/StudentReflectionForm';
+import { NatureObservationForm } from './components/forms/NatureObservationForm';
+import { InstructorObservationForm } from './components/forms/InstructorObservationForm';
+import { RubricEvaluationForm } from './components/forms/RubricEvaluationForm';
 
 export function App() {
   return (
@@ -46,12 +50,16 @@ export function App() {
                 <Route path="/student/report" element={<StudentReportPage />} />
                 <Route path="/student/certificate" element={<CertificatePage />} />
                 <Route path="/student/history" element={<StudentResearchHistoryPage />} />
+                <Route path="/student/reflection" element={<StudentReflectionForm />} />
+                <Route path="/student/observation" element={<NatureObservationForm />} />
                 <Route path="/map" element={<ScientificMapPage />} />
                 <Route path="/sister-schools" element={<SisterSchoolsPage />} />
                 <Route path="/journal" element={<NatureJournal />} />
                 <Route path="/questions" element={<QuestionPoolPage />} />
                 <Route path="/teacher" element={<TeacherDashboard />} />
                 <Route path="/teacher/monitoring" element={<TeacherMonitoringPage />} />
+                <Route path="/teacher/observation-form" element={<InstructorObservationForm />} />
+                <Route path="/teacher/rubric-form" element={<RubricEvaluationForm />} />
                 <Route path="/admin" element={<AdminDashboard />} />
                 <Route path="/admin/research-monitoring" element={<TeacherMonitoringPage />} />
                 <Route path="/admin/export" element={<AdminDataExportPage />} />

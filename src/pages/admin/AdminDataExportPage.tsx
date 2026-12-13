@@ -13,7 +13,7 @@ import {
 
 export const AdminDataExportPage: React.FC = () => {
   const { currentUser } = useAuth();
-  const { questions, observations, measurements, rubricScores, mapPoints } = useScience();
+  const { questions, observations, measurements, rubricScores, mapPoints, reflections, instructorObservations } = useScience();
 
   const [exportMessage, setSavedSuccess] = useState<string | null>(null);
 
@@ -39,7 +39,9 @@ export const AdminDataExportPage: React.FC = () => {
     measurements,
     rubricScores,
     mapPoints,
-    MOCK_SCHOOLS
+    MOCK_SCHOOLS,
+    reflections,
+    instructorObservations
   );
 
   // Filter ONLY Analysis Eligible Records (data_status === 'REAL' && analysis_eligible === true)

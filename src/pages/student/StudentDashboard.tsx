@@ -67,6 +67,22 @@ export const StudentDashboard: React.FC = () => {
               <Award className="w-4 h-4 text-amber-200" />
               <span>🏅 Katılım Belgemi Görüntüle</span>
             </Link>
+
+            <Link
+              to="/student/reflection"
+              className="inline-flex items-center gap-2 px-4 py-2 bg-teal-700 hover:bg-teal-800 text-white font-extrabold text-xs rounded-xl transition-all shadow-md"
+            >
+              <Compass className="w-4 h-4 text-teal-200" />
+              <span>📝 Günlük Yansıtma Formu</span>
+            </Link>
+
+            <Link
+              to="/student/observation"
+              className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold text-xs rounded-xl transition-all shadow-md"
+            >
+              <BarChart2 className="w-4 h-4 text-emerald-200" />
+              <span>🌿 Doğa Gözlem & Ölçüm Formu</span>
+            </Link>
           </div>
         </div>
         <TreeDeciduous className="absolute -right-8 -bottom-8 w-64 h-64 text-emerald-700/20 pointer-events-none" />

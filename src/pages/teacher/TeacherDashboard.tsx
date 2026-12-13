@@ -70,13 +70,29 @@ export const TeacherDashboard: React.FC = () => {
             "Sistem 'yaptı mı?' sorusunu; öğretmen 'nasıl yaptı?' sorusunu değerlendirir."
           </p>
 
-          <div className="pt-2">
+          <div className="pt-2 flex flex-wrap gap-2">
             <Link
               to="/teacher/monitoring"
               className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-800 hover:bg-emerald-900 text-white font-extrabold text-xs rounded-xl transition-all shadow-md"
             >
               <Compass className="w-4 h-4 text-emerald-300" />
               <span>🔬 Öğrenci Araştırma İzleme ve Pedagojik Rehberlik Paneline Git</span>
+            </Link>
+
+            <Link
+              to="/teacher/observation-form"
+              className="inline-flex items-center gap-2 px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white font-extrabold text-xs rounded-xl transition-all shadow-md"
+            >
+              <ClipboardCheck className="w-4 h-4 text-amber-200" />
+              <span>📋 Eğitmen Gözlem Formu</span>
+            </Link>
+
+            <Link
+              to="/teacher/rubric-form"
+              className="inline-flex items-center gap-2 px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white font-extrabold text-xs rounded-xl transition-all shadow-md"
+            >
+              <Award className="w-4 h-4 text-amber-200" />
+              <span>🌟 Performans Rubrik Formu</span>
             </Link>
           </div>
         </div>

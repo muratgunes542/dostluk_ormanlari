@@ -5,6 +5,8 @@ import {
   Measurement,
   MapPoint,
   RubricScore,
+  Reflection,
+  InstructorObservation,
   SisterSchoolComparison
 } from '../types';
 import {
@@ -23,6 +25,8 @@ interface ScienceContextType {
   measurements: Measurement[];
   mapPoints: MapPoint[];
   rubricScores: RubricScore[];
+  reflections: Reflection[];
+  instructorObservations: InstructorObservation[];
   comparisons: SisterSchoolComparison[];
 
   // Actions
@@ -47,6 +51,16 @@ interface ScienceContextType {
     activityId?: string
   ) => void;
   deleteMeasurement: (measurementId: string) => void;
+  addReflection: (learned: string, uncertain: string, newQuestion?: string, activityId?: string) => void;
+  addInstructorObservation: (
+    studentId: string,
+    activityId: string,
+    dayNumber: number,
+    participationScore: number,
+    observationNotes: string,
+    pedagogicalFlags: string[]
+  ) => void;
+  saveRubricScore: (studentId: string, activityId: string, dimensionId: string, score: number, feedback?: string) => void;
   transferredQuestion?: ResearchQuestion;
 }
 
@@ -56,7 +70,6 @@ export const ScienceProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const { currentUser } = useAuth();
   const userId = currentUser?.id || 'unauthenticated';
 
-  // FIND-02 Fix: If unauthenticated, do NOT load private student data from localStorage!
   const [questions, setQuestions] = useState<ResearchQuestion[]>(() => {
     if (!currentUser) return [];
     const saved = localStorage.getItem(`dostluk_questions_${userId}`);
@@ -87,6 +100,41 @@ export const ScienceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     return saved ? JSON.parse(saved) : MOCK_RUBRIC_SCORES;
   });
 
+  const [reflections, setReflections] = useState<Reflection[]>(() => {
+    if (!currentUser) return [];
+    const saved = localStorage.getItem(`dostluk_reflections_${userId}`);
+    return saved ? JSON.parse(saved) : [
+      {
+        id: 'ref-001',
+        student_id: 'stu-001',
+        activity_id: 'act-101',
+        learned: 'Güneşin gökyüzündeki açısı değiştikçe gölge boyunun ters orantılı olarak değiştiğini ölçüm sonuçlarıyla kanıtladık.',
+        uncertain: 'Gölge boyunun toprak sıcaklığını ve nemini tam olarak kaç derece etkilediğinden henüz emin değiliz.',
+        new_question: 'Gölge değişirken ağacın altındaki toprak nemi de gölgeyle ilişkili olarak değişiyor mu?',
+        created_at: '2026-10-07T14:00:00Z'
+      }
+    ];
+  });
+
+  const [instructorObservations, setInstructorObservations] = useState<InstructorObservation[]>(() => {
+    if (!currentUser) return [];
+    const saved = localStorage.getItem(`dostluk_instructorObservations_${userId}`);
+    return saved ? JSON.parse(saved) : [
+      {
+        id: 'io-001',
+        student_id: 'stu-001',
+        teacher_id: 'usr-tea-001',
+        activity_id: 'act-101',
+        day_number: 1,
+        participation_score: 4,
+        observation_notes: 'Öğrenci saha ölçüm araçlarını özenle kullandı ve grup arkadaşlarıyla iş birliği içinde veri topladı.',
+        pedagogical_flags: ['Aktif Katılım', 'Ölçüm Başarısı'],
+        data_status: 'DEMO',
+        created_at: '2026-10-07T15:30:00Z'
+      }
+    ];
+  });
+
   const [comparisons] = useState<SisterSchoolComparison[]>(MOCK_SISTER_SCHOOL_COMPARISONS);
 
   // Reload data whenever currentUser changes
@@ -97,6 +145,8 @@ export const ScienceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       setMeasurements([]);
       setMapPoints([]);
       setRubricScores([]);
+      setReflections([]);
+      setInstructorObservations([]);
       return;
     }
 
@@ -114,6 +164,12 @@ export const ScienceProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
     const savedRub = localStorage.getItem(`dostluk_rubricScores_${userId}`);
     setRubricScores(savedRub ? JSON.parse(savedRub) : MOCK_RUBRIC_SCORES);
+
+    const savedRef = localStorage.getItem(`dostluk_reflections_${userId}`);
+    setReflections(savedRef ? JSON.parse(savedRef) : []);
+
+    const savedIO = localStorage.getItem(`dostluk_instructorObservations_${userId}`);
+    setInstructorObservations(savedIO ? JSON.parse(savedIO) : []);
   }, [currentUser, userId]);
 
   // Sync state to User-Scoped LocalStorage ONLY when authenticated
@@ -147,6 +203,18 @@ export const ScienceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
   }, [rubricScores, currentUser, userId]);
 
+  useEffect(() => {
+    if (currentUser) {
+      localStorage.setItem(`dostluk_reflections_${userId}`, JSON.stringify(reflections));
+    }
+  }, [reflections, currentUser, userId]);
+
+  useEffect(() => {
+    if (currentUser) {
+      localStorage.setItem(`dostluk_instructorObservations_${userId}`, JSON.stringify(instructorObservations));
+    }
+  }, [instructorObservations, currentUser, userId]);
+
   // Transferred Question for Day 2 Research
   const transferredQuestion = questions.find(
     q => q.transferred_to_next_research && (q.status === 'APPROVED' || q.status === 'TRANSFERRED')
@@ -156,7 +224,7 @@ export const ScienceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     if (!currentUser) return;
     const newQ: ResearchQuestion = {
       id: `q-${Date.now()}`,
-      student_id: 'stu-001',
+      student_id: currentUser.id === 'usr-stu-001' ? 'stu-001' : currentUser.id,
       student_name: currentUser.name || 'Ada',
       activity_id: activityId,
       core_id: coreId,
@@ -202,7 +270,7 @@ export const ScienceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       activity_id: 'act-101',
       dimension_id: 'dim-2', // Bilimsel Sorgulama
       score,
-      teacher_id: 'usr-tea-001',
+      teacher_id: currentUser?.id || 'usr-tea-001',
       feedback,
       created_at: new Date().toISOString()
     };
@@ -224,7 +292,7 @@ export const ScienceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const newObsId = `obs-${Date.now()}`;
     const newObs: Observation = {
       id: newObsId,
-      student_id: 'stu-001',
+      student_id: currentUser?.id === 'usr-stu-001' ? 'stu-001' : (currentUser?.id || 'stu-001'),
       activity_id: activityId || 'act-101',
       core_id: coreId,
       observation_text: `${title} istasyonunda yeni saha ölçümü alındı.`,
@@ -247,7 +315,7 @@ export const ScienceProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
     const newMp: MapPoint = {
       id: `mp-${Date.now()}`,
-      school_id: 'sch-001',
+      school_id: currentUser?.school_id || 'sch-001',
       activity_id: activityId,
       core_id: coreId,
       title,
@@ -278,6 +346,62 @@ export const ScienceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setMapPoints(prev => prev.filter(mp => mp.details?.obs_id !== obsId));
   };
 
+  const addReflection = (learned: string, uncertain: string, newQuestion?: string, activityId?: string) => {
+    if (!currentUser) return;
+    const newRef: Reflection = {
+      id: `ref-${Date.now()}`,
+      student_id: currentUser.id === 'usr-stu-001' ? 'stu-001' : currentUser.id,
+      activity_id: activityId || 'act-101',
+      learned,
+      uncertain,
+      new_question: newQuestion,
+      created_at: new Date().toISOString()
+    };
+    setReflections(prev => [newRef, ...prev]);
+    if (newQuestion && newQuestion.trim().length > 5) {
+      addQuestion(newQuestion, 'core-001', activityId);
+    }
+  };
+
+  const addInstructorObservation = (
+    studentId: string,
+    activityId: string,
+    dayNumber: number,
+    participationScore: number,
+    observationNotes: string,
+    pedagogicalFlags: string[]
+  ) => {
+    if (!currentUser) return;
+    const newIo: InstructorObservation = {
+      id: `io-${Date.now()}`,
+      student_id: studentId,
+      teacher_id: currentUser.id,
+      activity_id: activityId,
+      day_number: dayNumber,
+      participation_score: participationScore,
+      observation_notes: observationNotes,
+      pedagogical_flags: pedagogicalFlags,
+      data_status: 'DEMO',
+      created_at: new Date().toISOString()
+    };
+    setInstructorObservations(prev => [newIo, ...prev]);
+  };
+
+  const saveRubricScore = (studentId: string, activityId: string, dimensionId: string, score: number, feedback?: string) => {
+    if (!currentUser) return;
+    const newRubric: RubricScore = {
+      id: `rub-${Date.now()}`,
+      student_id: studentId,
+      activity_id: activityId,
+      dimension_id: dimensionId,
+      score,
+      teacher_id: currentUser.id,
+      feedback,
+      created_at: new Date().toISOString()
+    };
+    setRubricScores(prev => [newRubric, ...prev]);
+  };
+
   return (
     <ScienceContext.Provider
       value={{
@@ -286,11 +410,16 @@ export const ScienceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         measurements,
         mapPoints,
         rubricScores,
+        reflections,
+        instructorObservations,
         comparisons,
         addQuestion,
         evaluateQuestion,
         addMeasurementAndMapPoint,
         deleteMeasurement,
+        addReflection,
+        addInstructorObservation,
+        saveRubricScore,
         transferredQuestion
       }}
     >
