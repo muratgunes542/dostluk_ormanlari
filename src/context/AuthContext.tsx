@@ -5,27 +5,18 @@ interface AuthContextType {
   currentUser: UserProfile | null;
   currentRole: UserRole | null;
   isLoading: boolean;
-  login: (email: string, password: string) => Promise<boolean>;
+  login: (email: string, password: string) => Promise<{ success: boolean; error?: string; role?: UserRole }>;
   switchRole: (role: UserRole | null) => Promise<void>;
   logout: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-const ROLE_EMAILS: Record<UserRole, string> = {
-  STUDENT: 'ada@demo.dostluk.org',
-  TEACHER: 'selin@demo.dostluk.org',
-  ADMIN: 'admin@dostluk.org',
-  DEMO_VIEWER: 'viewer@demo.dostluk.org',
-  SCHOOL_ADMIN: 'admin@dostluk.org'
-};
-
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
   const [currentRole, setCurrentRole] = useState<UserRole | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
-  // Check active session on initial mount via secure API
   useEffect(() => {
     let isMounted = true;
     async function checkSession() {
@@ -55,7 +46,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   }, []);
 
-  const login = async (email: string, password: string): Promise<boolean> => {
+  const login = async (email: string, password: string): Promise<{ success: boolean; error?: string; role?: UserRole }> => {
     try {
       const res = await fetch('/api/auth/login', {
         method: 'POST',
@@ -63,18 +54,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         body: JSON.stringify({ email, password }),
         credentials: 'include'
       });
+
       if (res.ok) {
         const data = await res.json();
         if (data.success && data.user) {
           setCurrentUser(data.user);
           setCurrentRole(data.user.role);
-          return true;
+          return { success: true, role: data.user.role };
         }
       }
-      return false;
+      if (res.status === 401) return { success: false, error: 'E-posta/katılımcı kodu veya parola hatalı.' };
+      else {
+        const details = await res.json().catch(() => ({}));
+        return { success: false, error: details.error || 'Giriş servisi şu anda isteği tamamlayamadı. Sunucu/veritabanı bağlantısını kontrol edin.' };
+      }
     } catch (err) {
       console.error('Login request failed:', err);
-      return false;
+      return { success: false, error: 'Giriş sunucusuna ulaşılamadı. Uygulama sunucusunun çalıştığını kontrol edin.' };
     }
   };
 
@@ -83,15 +79,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       await logout();
       return;
     }
-
-    const email = ROLE_EMAILS[role];
-    if (email) {
-      const password = prompt(`"${role}" (${email}) hesabı ile giriş yapmak için şifrenizi girin:`);
-      if (!password) return;
-      const success = await login(email, password);
-      if (!success) {
-        alert('Giriş başarısız! E-posta veya şifre hatalı.');
-      }
+    // If role requested is different from current role, redirect to login page
+    if (currentUser?.role !== role) {
+      await logout();
     }
   };
 

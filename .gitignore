@@ -35,4 +35,6 @@ data/*.db
 data/*.db-*
 local.db
 local.db-*
+demo-preview.db
+.test-output-*
 

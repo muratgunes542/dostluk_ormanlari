@@ -338,3 +338,12 @@ export function downloadFile(content: string, filename: string, mimeType: string
   document.body.removeChild(link);
   URL.revokeObjectURL(url);
 }
+
+// 9. Free-text PII Sanitization
+export function sanitizeFreeText(text?: string | null | any): string {
+  if (!text) return '';
+  const str = String(text);
+  let sanitized = str.replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, '[MASKED_EMAIL]');
+  sanitized = sanitized.replace(/(\+?90|0)?\s*\(?([0-9]{3})\)?\s*([0-9]{3})\s*([0-9]{2})\s*([0-9]{2})/g, '[MASKED_PHONE]');
+  return sanitized;
+}

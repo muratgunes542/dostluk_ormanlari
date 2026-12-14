@@ -1,26 +1,36 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { DemoGuide } from '../common/DemoGuide';
 import { BookOpen, Sparkles, HelpCircle, Save, Printer } from 'lucide-react';
 import { useScience } from '../../context/ScienceContext';
-import { MOCK_ACTIVITIES } from '../../services/mockDataService';
 
 export const StudentReflectionForm: React.FC = () => {
   const { addReflection, reflections } = useScience();
-  const [activityId, setActivityId] = useState<string>(MOCK_ACTIVITIES[0].id);
+  const [activities, setActivities] = useState<any[]>([]);
+  const [activityId, setActivityId] = useState<string>('');
+  const [activityError, setActivityError] = useState('');
   const [learned, setLearned] = useState<string>('');
   const [uncertain, setUncertain] = useState<string>('');
   const [newQuestion, setNewQuestion] = useState<string>('');
+  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!learned.trim()) return;
+  useEffect(() => { fetch('/api/activities/catalog', { credentials: 'include' }).then(async r => { const data=await r.json(); if(!r.ok) throw new Error(data.error||'Etkinlikler yüklenemedi.'); setActivities(data.activities||[]); }).catch(e=>setActivityError(e.message)); }, []);
 
-    addReflection(learned, uncertain, newQuestion, activityId);
-    setSuccessMessage('✨ Günlük yansıtmanız ve yeni araştırma sorunuz başarıyla kaydedildi!');
-    setLearned('');
-    setUncertain('');
-    setNewQuestion('');
-    setTimeout(() => setSuccessMessage(null), 4000);
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!learned.trim() || !activityId || isSubmitting) return;
+
+    setIsSubmitting(true);
+    const ok = await addReflection(learned, uncertain, newQuestion, activityId);
+    setIsSubmitting(false);
+
+    if (ok) {
+      setSuccessMessage('✨ Günlük yansıtmanız ve yeni araştırma sorunuz başarıyla kaydedildi!');
+      setLearned('');
+      setUncertain('');
+      setNewQuestion('');
+      setTimeout(() => setSuccessMessage(null), 4000);
+    }
   };
 
   const handlePrint = () => {
@@ -29,6 +39,7 @@ export const StudentReflectionForm: React.FC = () => {
 
   return (
     <div className="max-w-4xl mx-auto space-y-6 print:max-w-none print:w-full print:p-0">
+      <DemoGuide />
       {/* Header & Print Toolbar */}
       <div className="flex items-center justify-between print:hidden">
         <div>
@@ -69,14 +80,17 @@ export const StudentReflectionForm: React.FC = () => {
           <div className="flex items-center gap-2">
             <span className="text-xs font-semibold text-slate-700">Etkinlik Seçimi:</span>
             <select
+              required
               value={activityId}
               onChange={(e) => setActivityId(e.target.value)}
               className="bg-slate-50 text-xs font-bold text-slate-800 px-3 py-1.5 rounded-lg border border-slate-300 outline-none cursor-pointer"
             >
-              {MOCK_ACTIVITIES.map(a => (
-                <option key={a.id} value={a.id}>{a.code} - {a.name.substring(0, 30)}...</option>
+              <option value="">Etkinlik seçin</option>
+              {activities.map(a => (
+                <option key={a.id} value={a.id}>{a.code} - {a.name}</option>
               ))}
             </select>
+            {activityError&&<span role="alert" className="text-red-700">{activityError}</span>}
           </div>
         </div>
 
@@ -132,10 +146,13 @@ export const StudentReflectionForm: React.FC = () => {
         <div className="flex justify-end pt-4">
           <button
             type="submit"
-            className="px-6 py-2.5 bg-emerald-800 hover:bg-emerald-900 text-white rounded-xl text-xs font-bold transition-all shadow-md flex items-center gap-2 cursor-pointer"
+            disabled={isSubmitting}
+            className={`px-6 py-2.5 bg-emerald-800 hover:bg-emerald-900 text-white rounded-xl text-xs font-bold transition-all shadow-md flex items-center gap-2 cursor-pointer ${
+              isSubmitting ? 'opacity-50 cursor-not-allowed' : ''
+            }`}
           >
             <Save className="w-4 h-4" />
-            <span>Günlük Yansıtmayı Kaydet</span>
+            <span>{isSubmitting ? 'Kaydediliyor...' : 'Günlük Yansıtmayı Kaydet'}</span>
           </button>
         </div>
       </form>

@@ -1,17 +1,24 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { DemoGuide } from '../common/DemoGuide';
 import { Award, Users, Save, Printer } from 'lucide-react';
 import { useScience } from '../../context/ScienceContext';
-import { MOCK_STUDENTS, MOCK_ACTIVITIES, MOCK_LEARNING_DIMENSIONS } from '../../services/mockDataService';
 
 export const RubricEvaluationForm: React.FC = () => {
   const { saveRubricScore, rubricScores } = useScience();
 
-  const [studentId, setStudentId] = useState<string>(MOCK_STUDENTS[0].id);
-  const [activityId, setActivityId] = useState<string>(MOCK_ACTIVITIES[0].id);
-  const [dimensionId, setDimensionId] = useState<string>(MOCK_LEARNING_DIMENSIONS[0].id);
+  const [students, setStudents] = useState<any[]>([]);
+  const [activities, setActivities] = useState<any[]>([]);
+  const [dimensions, setDimensions] = useState<any[]>([]);
+  const [loadError, setLoadError] = useState('');
+  const [studentId, setStudentId] = useState<string>('');
+  const [activityId, setActivityId] = useState<string>('');
+  const [dimensionId, setDimensionId] = useState<string>('');
   const [score, setScore] = useState<number>(4);
   const [feedback, setFeedback] = useState<string>('');
+  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+
+  useEffect(() => { Promise.all([fetch('/api/research/participants',{credentials:'include'}),fetch('/api/activities/catalog',{credentials:'include'}),fetch('/api/research/dimensions',{credentials:'include'})]).then(async ([s,a,d])=>{if(!s.ok||!a.ok||!d.ok)throw new Error('Katılımcı, etkinlik veya rubrik boyutları yüklenemedi.');const [sd,ad,dd]=await Promise.all([s.json(),a.json(),d.json()]);setStudents(sd.students||[]);setActivities(ad.activities||[]);setDimensions(dd.dimensions||[]);}).catch(e=>setLoadError(e.message)); }, []);
 
   const rubricDescriptors: Record<number, string> = {
     1: 'Başlangıç: Yönlendirme ve destek ile temel gözlem/ölçümleri fark eder ve yapar.',
@@ -20,12 +27,19 @@ export const RubricEvaluationForm: React.FC = () => {
     4: 'İleri: Derinlemesine sorgular, değişkenler arası ilişkiyi kurar ve yeni araştırma soruları üretir.'
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    saveRubricScore(studentId, activityId, dimensionId, score, feedback);
-    setSuccessMessage('🌟 Etkinlik performans rubriği başarıyla kaydedildi!');
-    setFeedback('');
-    setTimeout(() => setSuccessMessage(null), 4000);
+    if (isSubmitting || !studentId || !activityId || !dimensionId) return;
+
+    setIsSubmitting(true);
+    const ok = await saveRubricScore(studentId, activityId, dimensionId, score, feedback);
+    setIsSubmitting(false);
+
+    if (ok) {
+      setSuccessMessage('🌟 Etkinlik performans rubriği başarıyla kaydedildi!');
+      setFeedback('');
+      setTimeout(() => setSuccessMessage(null), 4000);
+    }
   };
 
   const handlePrint = () => {
@@ -34,6 +48,7 @@ export const RubricEvaluationForm: React.FC = () => {
 
   return (
     <div className="max-w-4xl mx-auto space-y-6 print:max-w-none print:w-full print:p-0">
+      <DemoGuide />
       {/* Header & Print Toolbar */}
       <div className="flex items-center justify-between print:hidden">
         <div>
@@ -83,8 +98,9 @@ export const RubricEvaluationForm: React.FC = () => {
               onChange={(e) => setStudentId(e.target.value)}
               className="w-full p-2.5 border border-slate-300 rounded-xl outline-none focus:ring-2 focus:ring-emerald-600 bg-white font-bold"
             >
-              {MOCK_STUDENTS.map(s => (
-                <option key={s.id} value={s.id}>{s.display_name} ({s.grade_level}. Sınıf)</option>
+              <option value="">Öğrenci seçin</option>
+              {students.map(s => (
+                <option key={s.id} value={s.id}>{s.participant_code||'Kod tanımlanmamış'} ({s.grade_level}. Sınıf)</option>
               ))}
             </select>
           </div>
@@ -96,8 +112,9 @@ export const RubricEvaluationForm: React.FC = () => {
               onChange={(e) => setActivityId(e.target.value)}
               className="w-full p-2.5 border border-slate-300 rounded-xl outline-none focus:ring-2 focus:ring-emerald-600 bg-white"
             >
-              {MOCK_ACTIVITIES.map(a => (
-                <option key={a.id} value={a.id}>{a.code} - {a.name.substring(0, 30)}...</option>
+              <option value="">Etkinlik seçin</option>
+              {activities.map(a => (
+                <option key={a.id} value={a.id}>{a.code} - {a.name}</option>
               ))}
             </select>
           </div>
@@ -113,12 +130,14 @@ export const RubricEvaluationForm: React.FC = () => {
             onChange={(e) => setDimensionId(e.target.value)}
             className="w-full p-3 border border-slate-300 rounded-xl text-xs font-bold text-slate-800 outline-none focus:ring-2 focus:ring-emerald-600 bg-white"
           >
-            {MOCK_LEARNING_DIMENSIONS.map(dim => (
+            <option value="">Boyut seçin</option>
+            {dimensions.map(dim => (
               <option key={dim.id} value={dim.id}>
                 {dim.code} • {dim.name} — {dim.description}
               </option>
             ))}
           </select>
+          {loadError&&<p role="alert" className="text-red-700">{loadError}</p>}
         </div>
 
         {/* Score Selection (1-4) with Observable Descriptors */}
@@ -165,10 +184,13 @@ export const RubricEvaluationForm: React.FC = () => {
         <div className="flex justify-end pt-4">
           <button
             type="submit"
-            className="px-6 py-2.5 bg-emerald-800 hover:bg-emerald-900 text-white rounded-xl text-xs font-bold transition-all shadow-md flex items-center gap-2 cursor-pointer"
+            disabled={isSubmitting}
+            className={`px-6 py-2.5 bg-emerald-800 hover:bg-emerald-900 text-white rounded-xl text-xs font-bold transition-all shadow-md flex items-center gap-2 cursor-pointer ${
+              isSubmitting ? 'opacity-50 cursor-not-allowed' : ''
+            }`}
           >
             <Save className="w-4 h-4" />
-            <span>Rubrik Puanını Kaydet</span>
+            <span>{isSubmitting ? 'Kaydediliyor...' : 'Rubrik Puanını Kaydet'}</span>
           </button>
         </div>
       </form>
@@ -180,11 +202,12 @@ export const RubricEvaluationForm: React.FC = () => {
         </h3>
         <div className="space-y-3">
           {rubricScores.map(rs => {
-            const dim = MOCK_LEARNING_DIMENSIONS.find(d => d.id === rs.dimension_id);
+            const dim = dimensions.find(d => d.id === rs.dimension_id);
+            const participant = students.find(s => s.id === rs.student_id);
             return (
               <div key={rs.id} className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-1 text-xs">
                 <div className="flex items-center justify-between font-bold">
-                  <span className="text-emerald-900">Öğrenci: {rs.student_id} • Boyut: {dim?.name || rs.dimension_id}</span>
+                  <span className="text-emerald-900">Katılımcı: {participant?.participant_code||'—'} • Boyut: {dim?.name || '—'}</span>
                   <span className="bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded">Puan: {rs.score} / 4</span>
                 </div>
                 {rs.feedback && <p className="text-slate-700 italic">"{rs.feedback}"</p>}

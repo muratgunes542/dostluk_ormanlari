@@ -1,6 +1,30 @@
 import { db } from '../../src/lib/db';
 import { getSessionUser } from '../../src/server/auth';
-import { getPersistentParticipantCode, anonymizeSchools, generateRecordsCSV, AnonymizedResearchRecord } from '../../src/services/exportService';
+import { anonymizeSchools, generateRecordsCSV, AnonymizedResearchRecord, sanitizeFreeText } from '../../src/services/exportService';
+
+async function getPersistentParticipantCodeDB(dbClient: any, studentId: string): Promise<string> {
+  const res = await dbClient.execute({
+    sql: `SELECT participant_code FROM student_participant_map WHERE student_id = ?`,
+    args: [studentId]
+  });
+  if (res.rows.length > 0) {
+    return res.rows[0].participant_code as string;
+  }
+  const newCode = `P-${Math.random().toString(36).substring(2, 7).toUpperCase()}`;
+  try {
+    await dbClient.execute({
+      sql: `INSERT OR IGNORE INTO student_participant_map (student_id, participant_code) VALUES (?, ?)`,
+      args: [studentId, newCode]
+    });
+    const verify = await dbClient.execute({
+      sql: `SELECT participant_code FROM student_participant_map WHERE student_id = ?`,
+      args: [studentId]
+    });
+    return verify.rows[0].participant_code as string;
+  } catch {
+    return `P-${Math.abs(studentId.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0)).toString(36).substring(0, 5).toUpperCase()}`;
+  }
+}
 
 function parseCookies(cookieHeader: string): Record<string, string> {
   const list: Record<string, string> = {};
@@ -18,7 +42,11 @@ export default async function handler(req: any, res: any) {
   const cookies = parseCookies(req.headers.cookie || '');
   const user = await getSessionUser(cookies['dostluk_session']);
 
-  if (!user || user.role !== 'ADMIN') {
+  if (!user) {
+    return res.status(401).json({ error: 'Unauthorized: Valid session required for data export' });
+  }
+
+  if (user.role !== 'ADMIN') {
     return res.status(403).json({ error: 'Forbidden: Admin access required for data export' });
   }
 
@@ -27,15 +55,17 @@ export default async function handler(req: any, res: any) {
   }
 
   try {
-    const [qRes, obsRes, measRes, refRes, ioRes, rubRes, mpRes, schRes] = await Promise.all([
-      db.execute('SELECT * FROM questions'),
-      db.execute('SELECT * FROM observations'),
-      db.execute('SELECT * FROM measurements'),
-      db.execute('SELECT * FROM reflections'),
-      db.execute('SELECT * FROM instructor_observations'),
-      db.execute('SELECT * FROM rubric_scores'),
-      db.execute('SELECT * FROM map_points'),
-      db.execute('SELECT * FROM schools')
+    const [qRes, obsRes, measRes, refRes, ioRes, rubRes, mpRes, schRes, stuRes, grpRes] = await Promise.all([
+      db.execute("SELECT * FROM questions WHERE data_status = 'REAL'"),
+      db.execute("SELECT * FROM observations WHERE data_status = 'REAL'"),
+      db.execute("SELECT * FROM measurements WHERE data_status = 'REAL'"),
+      db.execute("SELECT * FROM reflections WHERE data_status = 'REAL'"),
+      db.execute("SELECT * FROM instructor_observations WHERE data_status = 'REAL'"),
+      db.execute("SELECT * FROM rubric_scores WHERE data_status = 'REAL'"),
+      db.execute("SELECT * FROM map_points WHERE data_status = 'REAL'"),
+      db.execute('SELECT * FROM schools'),
+      db.execute('SELECT * FROM students'),
+      db.execute('SELECT * FROM project_groups')
     ]);
 
     const questions = qRes.rows;
@@ -45,6 +75,19 @@ export default async function handler(req: any, res: any) {
     const instructorObservations = ioRes.rows;
     const rubricScores = rubRes.rows;
     const schools = schRes.rows as any[];
+    const students = stuRes.rows as any[];
+    const groups = grpRes.rows as any[];
+
+    const studentSchoolMap: Record<string, string> = {};
+    const groupSchoolMap: Record<string, string> = {};
+    groups.forEach((g: any) => {
+      if (g.id && g.school_id) groupSchoolMap[g.id] = g.school_id;
+    });
+    students.forEach((s: any) => {
+      if (s.id && s.group_id && groupSchoolMap[s.group_id]) {
+        studentSchoolMap[s.id] = groupSchoolMap[s.group_id];
+      }
+    });
 
     const studentIds = Array.from(new Set([
       ...questions.map((q: any) => q.student_id),
@@ -54,18 +97,19 @@ export default async function handler(req: any, res: any) {
     ]));
 
     const participantMap: Record<string, string> = {};
-    studentIds.forEach(id => {
+    for (const id of studentIds) {
       if (id) {
-        participantMap[id] = getPersistentParticipantCode(id as string);
+        participantMap[id as string] = await getPersistentParticipantCodeDB(db, id as string);
       }
-    });
+    }
 
     const schoolMap = anonymizeSchools(schools as any);
     const records: AnonymizedResearchRecord[] = [];
 
     questions.forEach((q: any) => {
       const pCode = participantMap[q.student_id] || 'P-ANON';
-      const sCode = schoolMap[q.school_id || 'sch-001'] || 'S01';
+      const recordSchoolId = studentSchoolMap[q.student_id] || q.school_id;
+      const sCode = recordSchoolId ? (schoolMap[recordSchoolId] || 'S-UNKNOWN') : 'S-UNKNOWN';
 
       const relatedObs = observations.filter((o: any) => o.student_id === q.student_id);
       const relatedObsIds = new Set(relatedObs.map((o: any) => o.id));
@@ -76,6 +120,11 @@ export default async function handler(req: any, res: any) {
       const matchIO = instructorObservations.find((io: any) => io.student_id === q.student_id && io.day_number === q.day_number);
 
       const isReal = q.data_status === 'REAL';
+      const sanitizedQText = sanitizeFreeText(q.question_text);
+      const sanitizedRefLearned = sanitizeFreeText(matchRef?.learned);
+      const sanitizedRefUncertain = sanitizeFreeText(matchRef?.uncertain);
+      const sanitizedRefNewQ = sanitizeFreeText(matchRef?.new_question);
+      const sanitizedIONotes = sanitizeFreeText(matchIO?.observation_notes);
 
       if (relatedMeas.length > 0) {
         relatedMeas.forEach((m: any) => {
@@ -90,15 +139,15 @@ export default async function handler(req: any, res: any) {
             method: m.method,
             behavioral_frequency: relatedMeas.length,
             rubric_dim_inq_score: relatedRubric ? (relatedRubric.score as number) : undefined,
-            question_text: q.question_text,
+            question_text: sanitizedQText,
             data_status: m.data_status as any,
             analysis_eligible: m.data_status === 'REAL',
             ai_scaffolding_status: 'not_recorded',
-            reflection_learned: matchRef?.learned as any,
-            reflection_uncertain: matchRef?.uncertain as any,
-            reflection_new_question: matchRef?.new_question as any,
+            reflection_learned: sanitizedRefLearned,
+            reflection_uncertain: sanitizedRefUncertain,
+            reflection_new_question: sanitizedRefNewQ,
             instructor_participation_score: matchIO ? (matchIO.participation_score as number) : undefined,
-            instructor_observation_notes: matchIO?.observation_notes as any,
+            instructor_observation_notes: sanitizedIONotes,
             instructor_pedagogical_flags: matchIO?.pedagogical_flags as any
           });
         });
@@ -114,15 +163,15 @@ export default async function handler(req: any, res: any) {
           method: 'Soru Türetme',
           behavioral_frequency: 1,
           rubric_dim_inq_score: relatedRubric ? (relatedRubric.score as number) : undefined,
-          question_text: q.question_text,
+          question_text: sanitizedQText,
           data_status: q.data_status as any,
           analysis_eligible: isReal,
           ai_scaffolding_status: 'not_recorded',
-          reflection_learned: matchRef?.learned as any,
-          reflection_uncertain: matchRef?.uncertain as any,
-          reflection_new_question: matchRef?.new_question as any,
+          reflection_learned: sanitizedRefLearned,
+          reflection_uncertain: sanitizedRefUncertain,
+          reflection_new_question: sanitizedRefNewQ,
           instructor_participation_score: matchIO ? (matchIO.participation_score as number) : undefined,
-          instructor_observation_notes: matchIO?.observation_notes as any,
+          instructor_observation_notes: sanitizedIONotes,
           instructor_pedagogical_flags: matchIO?.pedagogical_flags as any
         });
       }

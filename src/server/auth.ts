@@ -1,6 +1,6 @@
 import { db } from '../lib/db';
 import crypto from 'crypto';
-import { UserRole, UserProfile } from '../types';
+import { UserRole, UserProfile, DataStatus } from '../types';
 
 export function hashPassword(password: string): string {
   const salt = crypto.randomBytes(16).toString('hex');
@@ -29,23 +29,51 @@ export async function createSession(userId: string): Promise<string> {
   return rawToken;
 }
 
+export function parseSessionExpiration(value: unknown): number | null {
+  if (typeof value !== 'string' || !value.trim()) return null;
+  const raw = value.trim();
+  const normalized = raw.includes('T')
+    ? raw
+    : raw.replace(' ', 'T');
+  const withTimezone = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(normalized)
+    ? normalized
+    : `${normalized}Z`;
+  const timestamp = Date.parse(withTimezone);
+  return Number.isFinite(timestamp) ? timestamp : null;
+}
+
 export async function getSessionUser(rawToken: string): Promise<UserProfile | null> {
   if (!rawToken) return null;
 
   const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
 
+  const userColumns = await db.execute('PRAGMA table_info(users)');
+  const hasActiveColumn = userColumns.rows.some(column => column.name === 'is_active');
   const res = await db.execute({
     sql: `
-      SELECT u.id, u.name, u.email, u.role, u.school_id, u.grade_level, u.data_status, s.expires_at
+      SELECT u.id, u.name, u.email, u.role, u.school_id, u.grade_level, u.data_status,
+             ${hasActiveColumn ? 'u.is_active' : '1 AS is_active'}, s.expires_at
       FROM sessions s
       JOIN users u ON s.user_id = u.id
-      WHERE s.token_hash = ? AND s.expires_at > datetime('now')
+      WHERE s.token_hash = ?
     `,
     args: [tokenHash]
   });
 
   if (res.rows.length === 0) return null;
   const row = res.rows[0];
+  if (Number(row.is_active) !== 1) {
+    await db.execute({ sql: `DELETE FROM sessions WHERE token_hash = ?`, args: [tokenHash] });
+    return null;
+  }
+  const expiresAt = parseSessionExpiration(row.expires_at);
+  if (expiresAt === null || expiresAt <= Date.now()) {
+    await db.execute({
+      sql: `DELETE FROM sessions WHERE token_hash = ?`,
+      args: [tokenHash]
+    });
+    return null;
+  }
 
   return {
     id: row.id as string,
@@ -94,4 +122,25 @@ export function requireSchoolScope(user: UserProfile | null, targetSchoolId: str
   if (!user) return false;
   if (user.role === 'ADMIN') return true;
   return user.school_id === targetSchoolId;
+}
+
+// Fail-closed verification for data_status
+export function getVerifiedDataStatus(user: UserProfile | null): DataStatus | null {
+  if (!user || !user.data_status) return null;
+  const status = user.data_status;
+  if (status === 'REAL' || status === 'DEMO' || status === 'SYNTHETIC' || status === 'TEST') {
+    return status as DataStatus;
+  }
+  return null;
+}
+
+// Helper to resolve student ID safely from database for user ID
+export async function getStudentIdForUser(userId: string): Promise<string | null> {
+  if (!userId) return null;
+  const res = await db.execute({
+    sql: `SELECT id FROM students WHERE user_id = ? OR id = ? LIMIT 1`,
+    args: [userId, userId]
+  });
+  if (res.rows.length === 0) return null;
+  return res.rows[0].id as string;
 }

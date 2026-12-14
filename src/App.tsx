@@ -7,6 +7,7 @@ import { NetworkStatusBanner } from './components/common/NetworkStatusBanner';
 import { Navbar } from './components/common/Navbar';
 import { Footer } from './components/common/Footer';
 
+import { LoginPage } from './pages/auth/LoginPage';
 import { StudentDashboard } from './pages/student/StudentDashboard';
 import { DayResearchFlow } from './pages/student/DayResearchFlow';
 import { StudentReportPage } from './pages/student/StudentReportPage';
@@ -20,6 +21,10 @@ import { TeacherDashboard } from './pages/teacher/TeacherDashboard';
 import { TeacherMonitoringPage } from './pages/teacher/TeacherMonitoringPage';
 import { AdminDashboard } from './pages/admin/AdminDashboard';
 import { AdminDataExportPage } from './pages/admin/AdminDataExportPage';
+import { AdminDemoPage } from './pages/admin/AdminDemoPage';
+import { AdminManagementPage } from './pages/admin/AdminManagementPage';
+import { TeacherActivitiesPage } from './pages/teacher/TeacherActivitiesPage';
+import { TeacherStudentsPage } from './pages/teacher/TeacherStudentsPage';
 import { StudentReflectionForm } from './components/forms/StudentReflectionForm';
 import { NatureObservationForm } from './components/forms/NatureObservationForm';
 import { InstructorObservationForm } from './components/forms/InstructorObservationForm';
@@ -45,6 +50,7 @@ export function App() {
             <main className="flex-grow">
               <Routes>
                 <Route path="/" element={<Navigate to="/student" replace />} />
+                <Route path="/login" element={<LoginPage />} />
                 <Route path="/student" element={<StudentDashboard />} />
                 <Route path="/student/flow/:activityId" element={<DayResearchFlow />} />
                 <Route path="/student/report" element={<StudentReportPage />} />
@@ -57,10 +63,14 @@ export function App() {
                 <Route path="/journal" element={<NatureJournal />} />
                 <Route path="/questions" element={<QuestionPoolPage />} />
                 <Route path="/teacher" element={<TeacherDashboard />} />
+                <Route path="/teacher/activities" element={<TeacherActivitiesPage />} />
+                <Route path="/teacher/students" element={<TeacherStudentsPage />} />
                 <Route path="/teacher/monitoring" element={<TeacherMonitoringPage />} />
                 <Route path="/teacher/observation-form" element={<InstructorObservationForm />} />
                 <Route path="/teacher/rubric-form" element={<RubricEvaluationForm />} />
                 <Route path="/admin" element={<AdminDashboard />} />
+                <Route path="/admin/manage" element={<AdminManagementPage />} />
+                <Route path="/admin/demo" element={<AdminDemoPage />} />
                 <Route path="/admin/research-monitoring" element={<TeacherMonitoringPage />} />
                 <Route path="/admin/export" element={<AdminDataExportPage />} />
                 <Route path="*" element={<Navigate to="/student" replace />} />

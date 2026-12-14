@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import {
   ResearchQuestion,
   Observation,
@@ -7,16 +7,9 @@ import {
   RubricScore,
   Reflection,
   InstructorObservation,
-  SisterSchoolComparison
+  SisterSchoolComparison,
+  DataStatus
 } from '../types';
-import {
-  MOCK_RESEARCH_QUESTIONS,
-  MOCK_OBSERVATIONS,
-  MOCK_MEASUREMENTS,
-  MOCK_MAP_POINTS,
-  MOCK_RUBRIC_SCORES,
-  MOCK_SISTER_SCHOOL_COMPARISONS
-} from '../services/mockDataService';
 import { useAuth } from './AuthContext';
 
 interface ScienceContextType {
@@ -28,16 +21,18 @@ interface ScienceContextType {
   reflections: Reflection[];
   instructorObservations: InstructorObservation[];
   comparisons: SisterSchoolComparison[];
+  isSyncing: boolean;
+  syncError: string | null;
 
   // Actions
-  addQuestion: (questionText: string, coreId: string, activityId?: string) => void;
+  addQuestion: (questionText: string, coreId: string, activityId?: string) => Promise<boolean>;
   evaluateQuestion: (
     questionId: string,
     score: number,
     feedback: string,
     status: 'APPROVED' | 'REJECTED' | 'NEEDS_REVISION',
     transferToNextDay: boolean
-  ) => void;
+  ) => Promise<boolean>;
   addMeasurementAndMapPoint: (
     title: string,
     layerType: 'TREE' | 'QUADRAT' | 'SOIL' | 'WATER' | 'LIGHT',
@@ -48,10 +43,11 @@ interface ScienceContextType {
     unit: string,
     method: string,
     coreId: string,
-    activityId?: string
-  ) => void;
-  deleteMeasurement: (measurementId: string) => void;
-  addReflection: (learned: string, uncertain: string, newQuestion?: string, activityId?: string) => void;
+    activityId?: string,
+    studentId?: string
+  ) => Promise<boolean>;
+  deleteMeasurement: (measurementId: string) => Promise<boolean>;
+  addReflection: (learned: string, uncertain: string, newQuestion?: string, activityId?: string) => Promise<boolean>;
   addInstructorObservation: (
     studentId: string,
     activityId: string,
@@ -59,88 +55,40 @@ interface ScienceContextType {
     participationScore: number,
     observationNotes: string,
     pedagogicalFlags: string[]
-  ) => void;
-  saveRubricScore: (studentId: string, activityId: string, dimensionId: string, score: number, feedback?: string) => void;
+  ) => Promise<boolean>;
+  saveRubricScore: (studentId: string, activityId: string, dimensionId: string, score: number, feedback?: string) => Promise<boolean>;
   transferredQuestion?: ResearchQuestion;
 }
 
 const ScienceContext = createContext<ScienceContextType | undefined>(undefined);
 
+function getVerifiedClientDataStatus(status: unknown): DataStatus | null {
+  return status === 'REAL' || status === 'DEMO' || status === 'SYNTHETIC' || status === 'TEST'
+    ? status
+    : null;
+}
+
 export const ScienceProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { currentUser } = useAuth();
   const userId = currentUser?.id || 'unauthenticated';
+  const [questions, setQuestions] = useState<ResearchQuestion[]>([]);
+  const [observations, setObservations] = useState<Observation[]>([]);
+  const [measurements, setMeasurements] = useState<Measurement[]>([]);
+  const [mapPoints, setMapPoints] = useState<MapPoint[]>([]);
+  const [rubricScores, setRubricScores] = useState<RubricScore[]>([]);
+  const [reflections, setReflections] = useState<Reflection[]>([]);
+  const [instructorObservations, setInstructorObservations] = useState<InstructorObservation[]>([]);
+  const [comparisons] = useState<SisterSchoolComparison[]>([]);
+  const syncedUserId = useRef<string | null>(null);
 
-  const [questions, setQuestions] = useState<ResearchQuestion[]>(() => {
-    if (!currentUser) return [];
-    const saved = localStorage.getItem(`dostluk_questions_${userId}`);
-    return saved ? JSON.parse(saved) : MOCK_RESEARCH_QUESTIONS;
-  });
-
-  const [observations, setObservations] = useState<Observation[]>(() => {
-    if (!currentUser) return [];
-    const saved = localStorage.getItem(`dostluk_observations_${userId}`);
-    return saved ? JSON.parse(saved) : MOCK_OBSERVATIONS;
-  });
-
-  const [measurements, setMeasurements] = useState<Measurement[]>(() => {
-    if (!currentUser) return [];
-    const saved = localStorage.getItem(`dostluk_measurements_${userId}`);
-    return saved ? JSON.parse(saved) : MOCK_MEASUREMENTS;
-  });
-
-  const [mapPoints, setMapPoints] = useState<MapPoint[]>(() => {
-    if (!currentUser) return [];
-    const saved = localStorage.getItem(`dostluk_mapPoints_${userId}`);
-    return saved ? JSON.parse(saved) : MOCK_MAP_POINTS;
-  });
-
-  const [rubricScores, setRubricScores] = useState<RubricScore[]>(() => {
-    if (!currentUser) return [];
-    const saved = localStorage.getItem(`dostluk_rubricScores_${userId}`);
-    return saved ? JSON.parse(saved) : MOCK_RUBRIC_SCORES;
-  });
-
-  const [reflections, setReflections] = useState<Reflection[]>(() => {
-    if (!currentUser) return [];
-    const saved = localStorage.getItem(`dostluk_reflections_${userId}`);
-    return saved ? JSON.parse(saved) : [
-      {
-        id: 'ref-001',
-        student_id: 'stu-001',
-        activity_id: 'act-101',
-        learned: 'Güneşin gökyüzündeki açısı değiştikçe gölge boyunun ters orantılı olarak değiştiğini ölçüm sonuçlarıyla kanıtladık.',
-        uncertain: 'Gölge boyunun toprak sıcaklığını ve nemini tam olarak kaç derece etkilediğinden henüz emin değiliz.',
-        new_question: 'Gölge değişirken ağacın altındaki toprak nemi de gölgeyle ilişkili olarak değişiyor mu?',
-        created_at: '2026-10-07T14:00:00Z'
-      }
-    ];
-  });
-
-  const [instructorObservations, setInstructorObservations] = useState<InstructorObservation[]>(() => {
-    if (!currentUser) return [];
-    const saved = localStorage.getItem(`dostluk_instructorObservations_${userId}`);
-    return saved ? JSON.parse(saved) : [
-      {
-        id: 'io-001',
-        student_id: 'stu-001',
-        teacher_id: 'usr-tea-001',
-        activity_id: 'act-101',
-        day_number: 1,
-        participation_score: 4,
-        observation_notes: 'Öğrenci saha ölçüm araçlarını özenle kullandı ve grup arkadaşlarıyla iş birliği içinde veri topladı.',
-        pedagogical_flags: ['Aktif Katılım', 'Ölçüm Başarısı'],
-        data_status: 'DEMO',
-        created_at: '2026-10-07T15:30:00Z'
-      }
-    ];
-  });
-
-  const [comparisons] = useState<SisterSchoolComparison[]>(MOCK_SISTER_SCHOOL_COMPARISONS);
+  const [isSyncing, setIsSyncing] = useState<boolean>(false);
+  const [syncError, setSyncError] = useState<string | null>(null);
 
   // Sync data from Server API on load & currentUser change
   useEffect(() => {
     let isMounted = true;
     if (!currentUser) {
+      syncedUserId.current = null;
       setQuestions([]);
       setObservations([]);
       setMeasurements([]);
@@ -150,30 +98,48 @@ export const ScienceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       setInstructorObservations([]);
       return;
     }
+    const authenticatedUserId = currentUser.id;
+    syncedUserId.current = null;
+    setQuestions([]); setObservations([]); setMeasurements([]); setMapPoints([]);
+    setRubricScores([]); setReflections([]); setInstructorObservations([]);
 
     async function fetchServerData() {
+      setIsSyncing(true);
+      setSyncError(null);
+
       try {
+        const endpoints=['questions','observations','measurements','reflections','instructor-observations','rubrics','map-points'];
         const [qRes, obsRes, measRes, refRes, ioRes, rubRes, mpRes] = await Promise.all([
-          fetch('/api/research/questions', { credentials: 'include' }).then(r => r.ok ? r.json() : null),
-          fetch('/api/research/observations', { credentials: 'include' }).then(r => r.ok ? r.json() : null),
-          fetch('/api/research/measurements', { credentials: 'include' }).then(r => r.ok ? r.json() : null),
-          fetch('/api/research/reflections', { credentials: 'include' }).then(r => r.ok ? r.json() : null),
-          fetch('/api/research/instructor-observations', { credentials: 'include' }).then(r => r.ok ? r.json() : null),
-          fetch('/api/research/rubrics', { credentials: 'include' }).then(r => r.ok ? r.json() : null),
-          fetch('/api/research/map-points', { credentials: 'include' }).then(r => r.ok ? r.json() : null),
+          ...endpoints.map(async endpoint => {
+            let response:Response;
+            try{response=await fetch(`/api/research/${endpoint}`, { credentials: 'include' });}
+            catch{throw new Error(`/api/research/${endpoint}: sunucuya erişilemiyor.`)}
+            const payload=await response.json().catch(()=>({}));
+            if (!response.ok) throw new Error(`/api/research/${endpoint} (HTTP ${response.status}): ${payload.error||'API isteği başarısız.'}`);
+            return payload;
+          })
         ]);
 
         if (!isMounted) return;
 
-        if (qRes?.questions && qRes.questions.length > 0) setQuestions(qRes.questions);
-        if (obsRes?.observations && obsRes.observations.length > 0) setObservations(obsRes.observations);
-        if (measRes?.measurements && measRes.measurements.length > 0) setMeasurements(measRes.measurements);
-        if (refRes?.reflections && refRes.reflections.length > 0) setReflections(refRes.reflections);
-        if (ioRes?.instructorObservations && ioRes.instructorObservations.length > 0) setInstructorObservations(ioRes.instructorObservations);
-        if (rubRes?.rubricScores && rubRes.rubricScores.length > 0) setRubricScores(rubRes.rubricScores);
-        if (mpRes?.mapPoints && mpRes.mapPoints.length > 0) setMapPoints(mpRes.mapPoints);
+        // On successful server fetch, assign server data (even if empty array []), clearing initial MOCK fallback data
+        if (qRes && Array.isArray(qRes.questions)) setQuestions(qRes.questions);
+        if (obsRes && Array.isArray(obsRes.observations)) setObservations(obsRes.observations);
+        if (measRes && Array.isArray(measRes.measurements)) setMeasurements(measRes.measurements);
+        if (refRes && Array.isArray(refRes.reflections)) setReflections(refRes.reflections);
+        if (ioRes && Array.isArray(ioRes.instructorObservations)) setInstructorObservations(ioRes.instructorObservations);
+        if (rubRes && Array.isArray(rubRes.rubricScores)) setRubricScores(rubRes.rubricScores);
+        if (mpRes && Array.isArray(mpRes.mapPoints)) setMapPoints(mpRes.mapPoints);
+        syncedUserId.current = authenticatedUserId;
       } catch (err) {
         console.error('Failed to sync server research data:', err);
+        if (isMounted) {
+          setSyncError(err instanceof Error?`Veritabanı senkronizasyonu başarısız: ${err.message}`:'Veritabanı senkronizasyonu başarısız.');
+        }
+      } finally {
+        if (isMounted) {
+          setIsSyncing(false);
+        }
       }
     }
 
@@ -184,9 +150,9 @@ export const ScienceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     };
   }, [currentUser, userId]);
 
-  // Sync state to LocalStorage as fallback backup
+  // Local storage is an offline backup only; it is never treated as server data or auto-uploaded.
   useEffect(() => {
-    if (currentUser) {
+    if (currentUser && syncedUserId.current === currentUser.id) {
       localStorage.setItem(`dostluk_questions_${userId}`, JSON.stringify(questions));
       localStorage.setItem(`dostluk_observations_${userId}`, JSON.stringify(observations));
       localStorage.setItem(`dostluk_measurements_${userId}`, JSON.stringify(measurements));
@@ -201,12 +167,21 @@ export const ScienceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     q => q.transferred_to_next_research && (q.status === 'APPROVED' || q.status === 'TRANSFERRED')
   );
 
-  const addQuestion = async (questionText: string, coreId: string, activityId?: string) => {
-    if (!currentUser || currentUser.role === 'DEMO_VIEWER') return;
+  const addQuestion = async (questionText: string, coreId: string, activityId?: string): Promise<boolean> => {
+    if (!currentUser || currentUser.role === 'DEMO_VIEWER') {
+      alert('Demo İzleyici rolü veya oturumsuz kullanıcılar kayıt ekleyemez.');
+      return false;
+    }
+
+    const assignedStatus = getVerifiedClientDataStatus(currentUser.data_status);
+    if (!assignedStatus) {
+      alert('Kullanıcının veri durumu doğrulanamadı. Kayıt oluşturulmadı.');
+      return false;
+    }
+
     const newQ: ResearchQuestion = {
       id: `q-${Date.now()}`,
-      student_id: currentUser.id === 'usr-stu-001' ? 'stu-001' : currentUser.id,
-      student_name: currentUser.name || 'Ada',
+      student_id: currentUser.role === 'STUDENT' ? '' : (currentUser.id || ''),
       activity_id: activityId,
       core_id: coreId,
       question_text: questionText,
@@ -216,28 +191,37 @@ export const ScienceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       status: 'PENDING',
       transferred_to_next_research: false,
       day_number: 1,
-      data_status: 'DEMO',
+      data_status: assignedStatus,
       created_at: new Date().toISOString()
     };
-    setQuestions(prev => [newQ, ...prev]);
 
     try {
-      await fetch('/api/research/questions', {
+      const res = await fetch('/api/research/questions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           id: newQ.id,
-          studentId: newQ.student_id,
+          ...(currentUser.role === 'STUDENT' ? {} : { studentId: newQ.student_id }),
           activityId: newQ.activity_id,
           coreId: newQ.core_id,
           questionText: newQ.question_text,
-          dayNumber: newQ.day_number,
-          dataStatus: newQ.data_status
+          dayNumber: newQ.day_number
         }),
         credentials: 'include'
       });
-    } catch (err) {
+
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || 'Sunucu kayıt işlemini reddetti');
+      }
+
+      const refreshed=await fetch('/api/research/questions',{credentials:'include'}).then(r=>r.ok?r.json():null);
+      if(refreshed&&Array.isArray(refreshed.questions))setQuestions(refreshed.questions);
+      return true;
+    } catch (err: any) {
       console.error('API call failed for addQuestion:', err);
+      alert(`Kayıt Başarısız: ${err.message || 'Sunucuya ulaşılamadı'}`);
+      return false;
     }
   };
 
@@ -247,38 +231,27 @@ export const ScienceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     feedback: string,
     status: 'APPROVED' | 'REJECTED' | 'NEEDS_REVISION',
     transferToNextDay: boolean
-  ) => {
-    if (!currentUser || currentUser.role === 'DEMO_VIEWER' || currentUser.role === 'STUDENT') return;
-    setQuestions(prev =>
-      prev.map(q => {
-        if (q.id === questionId) {
-          const alreadyTransferred = q.transferred_to_next_research;
-          return {
-            ...q,
-            teacher_score: score,
-            teacher_feedback: feedback,
-            status: transferToNextDay ? 'TRANSFERRED' : status,
-            transferred_to_next_research: transferToNextDay || alreadyTransferred
-          };
-        }
-        return q;
-      })
-    );
+  ): Promise<boolean> => {
+    if (!currentUser || currentUser.role === 'DEMO_VIEWER' || currentUser.role === 'STUDENT') {
+      alert('Bu işlem için yetkiniz bulunmamaktadır.');
+      return false;
+    }
 
+    const targetQuestion=questions.find(q=>q.id===questionId);
+    if(!targetQuestion?.student_id){alert('Soruya bağlı katılımcı bulunamadı.');return false;}
     const newRubric: RubricScore = {
       id: `rub-${Date.now()}`,
-      student_id: 'stu-001',
-      activity_id: 'act-101',
+      student_id: targetQuestion.student_id,
+      activity_id: targetQuestion.activity_id || '',
       dimension_id: 'dim-2',
       score,
       teacher_id: currentUser.id,
       feedback,
       created_at: new Date().toISOString()
     };
-    setRubricScores(prev => [newRubric, ...prev]);
 
     try {
-      await fetch('/api/research/rubrics', {
+      const res = await fetch('/api/research/rubrics', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -291,8 +264,21 @@ export const ScienceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         }),
         credentials: 'include'
       });
-    } catch (err) {
+
+      if (!res.ok) {
+        throw new Error('Rubrik sunucuya kaydedilemedi');
+      }
+
+      const reviewResponse=await fetch('/api/research/questions',{method:'PUT',headers:{'Content-Type':'application/json'},credentials:'include',body:JSON.stringify({id:questionId,score,feedback,status:transferToNextDay?'TRANSFERRED':status,transferredToNextResearch:transferToNextDay})});
+      if(!reviewResponse.ok)throw new Error('Soru değerlendirmesi kaydedilemedi.');
+      const refreshedQuestions=await fetch('/api/research/questions',{credentials:'include'}).then(r=>r.ok?r.json():null);
+      if(refreshedQuestions&&Array.isArray(refreshedQuestions.questions))setQuestions(refreshedQuestions.questions);
+      setRubricScores(prev => [newRubric, ...prev]);
+      return true;
+    } catch (err: any) {
       console.error('API call failed for evaluateQuestion:', err);
+      alert(`Değerlendirme Başarısız: ${err.message}`);
+      return false;
     }
   };
 
@@ -306,20 +292,31 @@ export const ScienceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     unit: string,
     method: string,
     coreId: string,
-    activityId?: string
-  ) => {
-    if (!currentUser || currentUser.role === 'DEMO_VIEWER') return;
+    activityId?: string,
+    targetStudentId?: string
+  ): Promise<boolean> => {
+    if (!currentUser || currentUser.role === 'DEMO_VIEWER') {
+      alert('Demo İzleyici rolü kayıt yapamaz.');
+      return false;
+    }
+
+    const assignedStatus = getVerifiedClientDataStatus(currentUser.data_status);
+    if (!assignedStatus) {
+      alert('Kullanıcının veri durumu doğrulanamadı. Kayıt oluşturulmadı.');
+      return false;
+    }
     const newObsId = `obs-${Date.now()}`;
+
     const newObs: Observation = {
       id: newObsId,
-      student_id: currentUser.id === 'usr-stu-001' ? 'stu-001' : (currentUser.id || 'stu-001'),
-      activity_id: activityId || 'act-101',
+      student_id: currentUser.role === 'STUDENT' ? '' : (targetStudentId || ''),
+      activity_id: activityId || '',
       core_id: coreId,
       observation_text: `${title} istasyonunda yeni saha ölçümü alındı.`,
       latitude,
       longitude,
       observed_at: new Date().toISOString(),
-      data_status: 'DEMO'
+      data_status: assignedStatus
     };
 
     const newMeas: Measurement = {
@@ -330,12 +327,12 @@ export const ScienceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       unit,
       method,
       measured_at: new Date().toISOString(),
-      data_status: 'DEMO'
+      data_status: assignedStatus
     };
 
     const newMp: MapPoint = {
       id: `mp-${Date.now()}`,
-      school_id: currentUser.school_id || 'sch-001',
+      school_id: currentUser.school_id || '',
       activity_id: activityId,
       core_id: coreId,
       title,
@@ -347,31 +344,26 @@ export const ScienceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         yontem: method,
         obs_id: newObsId
       },
-      data_status: 'DEMO'
+      data_status: assignedStatus
     };
 
-    setObservations(prev => [newObs, ...prev]);
-    setMeasurements(prev => [newMeas, ...prev]);
-    setMapPoints(prev => [newMp, ...prev]);
-
     try {
-      await Promise.all([
-        fetch('/api/research/observations', {
+      const resObs = await fetch('/api/research/observations', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             id: newObs.id,
-            studentId: newObs.student_id,
+            ...(currentUser.role === 'STUDENT' ? {} : { studentId: newObs.student_id }),
             activityId: newObs.activity_id,
             coreId: newObs.core_id,
             observationText: newObs.observation_text,
             latitude: newObs.latitude,
-            longitude: newObs.longitude,
-            dataStatus: newObs.data_status
+            longitude: newObs.longitude
           }),
           credentials: 'include'
-        }),
-        fetch('/api/research/measurements', {
+        });
+      if(!resObs.ok)throw new Error('Gözlem sunucuya kaydedilemedi');
+      const resMeas = await fetch('/api/research/measurements', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -380,12 +372,13 @@ export const ScienceProvider: React.FC<{ children: React.ReactNode }> = ({ child
             variableName: newMeas.variable_name,
             value: newMeas.value,
             unit: newMeas.unit,
-            method: newMeas.method,
-            dataStatus: newMeas.data_status
+            method: newMeas.method
           }),
           credentials: 'include'
-        }),
-        fetch('/api/research/map-points', {
+        });
+      if(!resMeas.ok)throw new Error('Gözlem kaydedildi ancak ölçüm kaydedilemedi. Tekrar denemeden önce kayıtları yenileyin.');
+      let resMp: Response | null = null;
+      if(currentUser.role==='ADMIN'||currentUser.role==='TEACHER')resMp = await fetch('/api/research/map-points', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -397,63 +390,82 @@ export const ScienceProvider: React.FC<{ children: React.ReactNode }> = ({ child
             layerType: newMp.layer_type,
             latitude: newMp.latitude,
             longitude: newMp.longitude,
-            details: newMp.details,
-            dataStatus: newMp.data_status
+            details: newMp.details
           }),
           credentials: 'include'
-        })
+        });
+
+      if (resMp && !resMp.ok) throw new Error('Gözlem ve ölçüm kaydedildi ancak harita noktası kaydedilemedi.');
+
+      const [observationsResult,measurementsResult,mapResult]=await Promise.all([
+        fetch('/api/research/observations',{credentials:'include'}).then(r=>r.ok?r.json():null),
+        fetch('/api/research/measurements',{credentials:'include'}).then(r=>r.ok?r.json():null),
+        resMp?fetch('/api/research/map-points',{credentials:'include'}).then(r=>r.ok?r.json():null):Promise.resolve(null)
       ]);
-    } catch (err) {
+      if(observationsResult?.observations)setObservations(observationsResult.observations);
+      if(measurementsResult?.measurements)setMeasurements(measurementsResult.measurements);
+      if(mapResult?.mapPoints)setMapPoints(mapResult.mapPoints);
+      return true;
+    } catch (err: any) {
       console.error('API call failed for addMeasurementAndMapPoint:', err);
+      alert(`Ölçüm Kaydı Başarısız: ${err.message}`);
+      return false;
     }
   };
 
-  const deleteMeasurement = async (measurementId: string) => {
-    if (!currentUser || currentUser.role === 'DEMO_VIEWER') return;
+  const deleteMeasurement = async (measurementId: string): Promise<boolean> => {
+    if (!currentUser || currentUser.role === 'DEMO_VIEWER') {
+      alert('Yetkisiz işlem.');
+      return false;
+    }
+
     const targetMeas = measurements.find(m => m.id === measurementId);
-    if (!targetMeas) return;
-
-    setMeasurements(prev => prev.filter(m => m.id !== measurementId));
-
-    const obsId = targetMeas.observation_id;
-    setObservations(prev => prev.filter(o => o.id !== obsId));
-    setMapPoints(prev => prev.filter(mp => mp.details?.obs_id !== obsId));
+    if (!targetMeas) return false;
 
     try {
-      await fetch('/api/research/measurements', {
+      const res = await fetch('/api/research/measurements', {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id: measurementId }),
         credentials: 'include'
       });
-    } catch (err) {
+
+      if (!res.ok) {
+        throw new Error('Ölçüm silme isteği reddedildi');
+      }
+
+      setMeasurements(prev => prev.filter(m => m.id !== measurementId));
+      return true;
+    } catch (err: any) {
       console.error('API call failed for deleteMeasurement:', err);
+      alert(`Silme Başarısız: ${err.message}`);
+      return false;
     }
   };
 
-  const addReflection = async (learned: string, uncertain: string, newQuestion?: string, activityId?: string) => {
-    if (!currentUser || currentUser.role === 'DEMO_VIEWER') return;
+  const addReflection = async (learned: string, uncertain: string, newQuestion?: string, activityId?: string): Promise<boolean> => {
+    if (!currentUser || currentUser.role === 'DEMO_VIEWER') {
+      alert('Demo İzleyici rolü yansıtma kaydedemez.');
+      return false;
+    }
+
     const newRef: Reflection = {
       id: `ref-${Date.now()}`,
-      student_id: currentUser.id === 'usr-stu-001' ? 'stu-001' : currentUser.id,
-      activity_id: activityId || 'act-101',
+      student_id: currentUser.role === 'STUDENT' ? '' : currentUser.id,
+      activity_id: activityId || '',
       learned,
       uncertain,
       new_question: newQuestion,
       created_at: new Date().toISOString()
     };
-    setReflections(prev => [newRef, ...prev]);
-    if (newQuestion && newQuestion.trim().length > 5) {
-      addQuestion(newQuestion, 'core-001', activityId);
-    }
 
     try {
-      await fetch('/api/research/reflections', {
+      const res = await fetch('/api/research/reflections', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           id: newRef.id,
-          studentId: newRef.student_id,
+          ...(currentUser.role === 'STUDENT' ? {} : { studentId: newRef.student_id }),
           activityId: newRef.activity_id,
           learned: newRef.learned,
           uncertain: newRef.uncertain,
@@ -461,8 +473,21 @@ export const ScienceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         }),
         credentials: 'include'
       });
-    } catch (err) {
+
+      if (!res.ok) {
+        throw new Error('Yansıtma sunucuya yazılamadı');
+      }
+
+      const refreshed=await fetch('/api/research/reflections',{credentials:'include'}).then(r=>r.ok?r.json():null);
+      if(refreshed?.reflections)setReflections(refreshed.reflections);
+      if (newQuestion && newQuestion.trim().length > 5) {
+        await addQuestion(newQuestion, 'core-001', activityId);
+      }
+      return true;
+    } catch (err: any) {
       console.error('API call failed for addReflection:', err);
+      alert(`Yansıtma Kaydı Başarısız: ${err.message}`);
+      return false;
     }
   };
 
@@ -473,8 +498,18 @@ export const ScienceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     participationScore: number,
     observationNotes: string,
     pedagogicalFlags: string[]
-  ) => {
-    if (!currentUser || currentUser.role === 'DEMO_VIEWER' || currentUser.role === 'STUDENT') return;
+  ): Promise<boolean> => {
+    if (!currentUser || currentUser.role === 'DEMO_VIEWER' || currentUser.role === 'STUDENT') {
+      alert('Bu işlem için eğitmen yetkisi gereklidir.');
+      return false;
+    }
+
+    const assignedStatus = getVerifiedClientDataStatus(currentUser.data_status);
+    if (!assignedStatus) {
+      alert('Eğitmen gözlemi için kullanıcı veri durumu doğrulanamadı.');
+      return false;
+    }
+
     const newIo: InstructorObservation = {
       id: `io-${Date.now()}`,
       student_id: studentId,
@@ -484,13 +519,12 @@ export const ScienceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       participation_score: participationScore,
       observation_notes: observationNotes,
       pedagogical_flags: pedagogicalFlags,
-      data_status: 'DEMO',
+      data_status: assignedStatus,
       created_at: new Date().toISOString()
     };
-    setInstructorObservations(prev => [newIo, ...prev]);
 
     try {
-      await fetch('/api/research/instructor-observations', {
+      const res = await fetch('/api/research/instructor-observations', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -500,18 +534,30 @@ export const ScienceProvider: React.FC<{ children: React.ReactNode }> = ({ child
           dayNumber: newIo.day_number,
           participationScore: newIo.participation_score,
           observationNotes: newIo.observation_notes,
-          pedagogicalFlags: newIo.pedagogical_flags,
-          dataStatus: newIo.data_status
+          pedagogicalFlags: newIo.pedagogical_flags
         }),
         credentials: 'include'
       });
-    } catch (err) {
+
+      if (!res.ok) {
+        throw new Error('Eğitmen gözlemi sunucuya kaydedilemedi');
+      }
+
+      setInstructorObservations(prev => [newIo, ...prev]);
+      return true;
+    } catch (err: any) {
       console.error('API call failed for addInstructorObservation:', err);
+      alert(`Gözlem Kaydı Başarısız: ${err.message}`);
+      return false;
     }
   };
 
-  const saveRubricScore = async (studentId: string, activityId: string, dimensionId: string, score: number, feedback?: string) => {
-    if (!currentUser || currentUser.role === 'DEMO_VIEWER' || currentUser.role === 'STUDENT') return;
+  const saveRubricScore = async (studentId: string, activityId: string, dimensionId: string, score: number, feedback?: string): Promise<boolean> => {
+    if (!currentUser || currentUser.role === 'DEMO_VIEWER' || currentUser.role === 'STUDENT') {
+      alert('Bu işlem için öğretmen yetkisi gereklidir.');
+      return false;
+    }
+
     const newRubric: RubricScore = {
       id: `rub-${Date.now()}`,
       student_id: studentId,
@@ -522,10 +568,9 @@ export const ScienceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       feedback,
       created_at: new Date().toISOString()
     };
-    setRubricScores(prev => [newRubric, ...prev]);
 
     try {
-      await fetch('/api/research/rubrics', {
+      const res = await fetch('/api/research/rubrics', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -538,8 +583,17 @@ export const ScienceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         }),
         credentials: 'include'
       });
-    } catch (err) {
+
+      if (!res.ok) {
+        throw new Error('Rubrik puanı sunucuya kaydedilemedi');
+      }
+
+      setRubricScores(prev => [newRubric, ...prev]);
+      return true;
+    } catch (err: any) {
       console.error('API call failed for saveRubricScore:', err);
+      alert(`Rubrik Kaydı Başarısız: ${err.message}`);
+      return false;
     }
   };
 
@@ -554,6 +608,8 @@ export const ScienceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         reflections,
         instructorObservations,
         comparisons,
+        isSyncing,
+        syncError,
         addQuestion,
         evaluateQuestion,
         addMeasurementAndMapPoint,

@@ -1,31 +1,41 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { DemoGuide } from '../common/DemoGuide';
 import { Compass, BarChart2, MapPin, Save, Printer, Trash2 } from 'lucide-react';
 import { useScience } from '../../context/ScienceContext';
-import { MOCK_ACTIVITIES, MOCK_CORES } from '../../services/mockDataService';
+import { useAuth } from '../../context/AuthContext';
 
 export const NatureObservationForm: React.FC = () => {
   const { addMeasurementAndMapPoint, measurements, deleteMeasurement } = useScience();
+  const { currentUser } = useAuth();
 
-  const [activityId, setActivityId] = useState<string>(MOCK_ACTIVITIES[0].id);
-  const [coreId, setCoreId] = useState<string>(MOCK_CORES[0].id);
-  const [stationTitle, setStationTitle] = useState<string>('Doğu Çınarı Saha Noktası');
+  const [activities, setActivities] = useState<any[]>([]);
+  const [participants, setParticipants] = useState<any[]>([]);
+  const [studentId, setStudentId] = useState('');
+  const [loadError, setLoadError] = useState('');
+  const [activityId, setActivityId] = useState<string>('');
+  const [coreId, setCoreId] = useState<string>('');
+  const [stationTitle, setStationTitle] = useState<string>('');
   const [layerType, setLayerType] = useState<'TREE' | 'QUADRAT' | 'SOIL' | 'WATER' | 'LIGHT'>('TREE');
-  const [latitude] = useState<number>(39.9338);
-  const [longitude] = useState<number>(32.8592);
+  const [latitude, setLatitude] = useState<number | ''>('');
+  const [longitude, setLongitude] = useState<number | ''>('');
 
   // Quantitative Measurement
-  const [variableName, setVariableName] = useState<string>('Gövde Çevresi');
-  const [value, setValue] = useState<number>(150);
-  const [unit, setUnit] = useState<string>('cm');
-  const [method, setMethod] = useState<string>('1.3m yükseklikten mezura ölçümü');
+  const [variableName, setVariableName] = useState<string>('');
+  const [value, setValue] = useState<number | ''>('');
+  const [unit, setUnit] = useState<string>('');
+  const [method, setMethod] = useState<string>('');
 
+  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!variableName.trim() || isNaN(value)) return;
+  useEffect(() => { const requests=[fetch('/api/activities/catalog',{credentials:'include'})];if(currentUser?.role==='TEACHER'||currentUser?.role==='ADMIN')requests.push(fetch('/api/research/participants',{credentials:'include'}));Promise.all(requests).then(async responses=>{if(responses.some(r=>!r.ok))throw new Error('Etkinlik veya katılımcı listesi yüklenemedi.');const activityData=await responses[0].json();setActivities(activityData.activities||[]);if(responses[1]){const participantData=await responses[1].json();setParticipants(participantData.students||[]);}}).catch(e=>setLoadError(e.message)); }, [currentUser?.role]);
 
-    addMeasurementAndMapPoint(
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!variableName.trim() || value === '' || !Number.isFinite(value) || !activityId || !coreId || latitude === '' || longitude === '' || !Number.isFinite(latitude) || !Number.isFinite(longitude) || isSubmitting || ((currentUser?.role==='TEACHER'||currentUser?.role==='ADMIN')&&!studentId)) return;
+
+    setIsSubmitting(true);
+    const ok = await addMeasurementAndMapPoint(
       stationTitle,
       layerType,
       latitude,
@@ -35,11 +45,15 @@ export const NatureObservationForm: React.FC = () => {
       unit,
       method,
       coreId,
-      activityId
+      activityId,
+      studentId
     );
+    setIsSubmitting(false);
 
-    setSuccessMessage('🌱 Doğa gözlem ve nicel ölçüm verisi başarıyla kaydedildi!');
-    setTimeout(() => setSuccessMessage(null), 4000);
+    if (ok) {
+      setSuccessMessage('🌱 Doğa gözlem ve nicel ölçüm verisi başarıyla kaydedildi!');
+      setTimeout(() => setSuccessMessage(null), 4000);
+    }
   };
 
   const handlePrint = () => {
@@ -48,6 +62,7 @@ export const NatureObservationForm: React.FC = () => {
 
   return (
     <div className="max-w-4xl mx-auto space-y-6 print:max-w-none print:w-full print:p-0">
+      <DemoGuide />
       {/* Header & Print Toolbar */}
       <div className="flex items-center justify-between print:hidden">
         <div>
@@ -88,10 +103,11 @@ export const NatureObservationForm: React.FC = () => {
           <div className="flex flex-wrap gap-2">
             <select
               value={activityId}
-              onChange={(e) => setActivityId(e.target.value)}
+              onChange={(e) => { const selected=activities.find(a=>a.id===e.target.value); setActivityId(e.target.value); setCoreId(selected?.core_id||''); }}
               className="bg-slate-50 text-xs font-bold text-slate-800 px-3 py-1.5 rounded-lg border border-slate-300 outline-none cursor-pointer"
             >
-              {MOCK_ACTIVITIES.map(a => (
+              <option value="">Etkinlik seçin</option>
+              {activities.map(a => (
                 <option key={a.id} value={a.id}>{a.code}</option>
               ))}
             </select>
@@ -101,12 +117,14 @@ export const NatureObservationForm: React.FC = () => {
               onChange={(e) => setCoreId(e.target.value)}
               className="bg-slate-50 text-xs font-bold text-slate-800 px-3 py-1.5 rounded-lg border border-slate-300 outline-none cursor-pointer"
             >
-              {MOCK_CORES.map(c => (
-                <option key={c.id} value={c.id}>{c.name}</option>
+              {[...new Map(activities.filter(a=>a.core_id).map(a=>[a.core_id,a])).values()].map((a:any) => (
+                <option key={a.core_id} value={a.core_id}>{a.core_name||a.core_id}</option>
               ))}
             </select>
           </div>
+          {loadError&&<p role="alert" className="text-red-700">{loadError}</p>}
         </div>
+        {(currentUser?.role==='TEACHER'||currentUser?.role==='ADMIN')&&<label className="block text-xs font-semibold">Anonim katılımcı<select required className="mt-1 block rounded border p-2" value={studentId} onChange={e=>setStudentId(e.target.value)}><option value="">Katılımcı kodu seçin</option>{participants.map(p=><option key={p.id} value={p.id}>{p.participant_code||'Kod tanımlanmamış'} · {p.grade_level}</option>)}</select></label>}
 
         {/* Section 1: Station / Qualitative Info */}
         <div className="space-y-4">
@@ -141,6 +159,8 @@ export const NatureObservationForm: React.FC = () => {
                 <option value="LIGHT">Işık / Gölge (LIGHT)</option>
               </select>
             </div>
+            <div className="space-y-1"><label className="font-semibold text-slate-700">Enlem:</label><input type="number" step="any" value={latitude} onChange={e=>setLatitude(e.target.value===''?'':Number(e.target.value))} className="w-full rounded-xl border border-slate-300 p-2.5" required /></div>
+            <div className="space-y-1"><label className="font-semibold text-slate-700">Boylam:</label><input type="number" step="any" value={longitude} onChange={e=>setLongitude(e.target.value===''?'':Number(e.target.value))} className="w-full rounded-xl border border-slate-300 p-2.5" required /></div>
           </div>
         </div>
 
@@ -170,7 +190,7 @@ export const NatureObservationForm: React.FC = () => {
                 type="number"
                 step="any"
                 value={value}
-                onChange={(e) => setValue(parseFloat(e.target.value))}
+                onChange={(e) => setValue(e.target.value === '' ? '' : parseFloat(e.target.value))}
                 className="w-full p-2.5 border border-slate-300 rounded-xl outline-none focus:ring-2 focus:ring-emerald-600 font-bold text-emerald-800"
                 required
               />
@@ -205,10 +225,13 @@ export const NatureObservationForm: React.FC = () => {
         <div className="flex justify-end pt-4">
           <button
             type="submit"
-            className="px-6 py-2.5 bg-emerald-800 hover:bg-emerald-900 text-white rounded-xl text-xs font-bold transition-all shadow-md flex items-center gap-2 cursor-pointer"
+            disabled={isSubmitting}
+            className={`px-6 py-2.5 bg-emerald-800 hover:bg-emerald-900 text-white rounded-xl text-xs font-bold transition-all shadow-md flex items-center gap-2 cursor-pointer ${
+              isSubmitting ? 'opacity-50 cursor-not-allowed' : ''
+            }`}
           >
             <Save className="w-4 h-4" />
-            <span>Saha Gözlemini ve Ölçümü Kaydet</span>
+            <span>{isSubmitting ? 'Kaydediliyor...' : 'Saha Gözlemini ve Ölçümü Kaydet'}</span>
           </button>
         </div>
       </form>

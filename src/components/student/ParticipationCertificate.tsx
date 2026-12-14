@@ -1,12 +1,13 @@
-import React from 'react';
+import React,{useEffect,useState} from 'react';
 import { Printer, TreeDeciduous, Award, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useScience } from '../../context/ScienceContext';
-import { MOCK_SCHOOLS, MOCK_CORES } from '../../services/mockDataService';
 
 export const ParticipationCertificate: React.FC = () => {
   const { currentUser } = useAuth();
   const { questions, observations } = useScience();
+  const [researchContext,setResearchContext]=useState<any>(null);
+  useEffect(()=>{fetch('/api/research/context',{credentials:'include'}).then(async r=>{if(!r.ok)throw new Error();setResearchContext(await r.json());}).catch(()=>setResearchContext(null));},[]);
 
   if (!currentUser) {
     return (
@@ -23,10 +24,10 @@ export const ParticipationCertificate: React.FC = () => {
   }
 
   // Rule 2: Dynamic Active Student and School
-  const studentQuestions = questions.filter(q => q.student_id === 'stu-001' || currentUser.role === 'STUDENT');
-  const studentObservations = observations.filter(o => o.student_id === 'stu-001' || currentUser.role === 'STUDENT');
+  const studentQuestions = currentUser.role === 'STUDENT' ? questions : [];
+  const studentObservations = currentUser.role === 'STUDENT' ? observations : [];
 
-  const currentSchool = MOCK_SCHOOLS.find(s => s.id === currentUser.school_id) || MOCK_SCHOOLS[0];
+  const currentSchool = researchContext?.school;
 
   // Dynamic Cores strictly worked on by the active student based on actual records
   const participatedCoreIds = new Set([
@@ -34,7 +35,7 @@ export const ParticipationCertificate: React.FC = () => {
     ...studentObservations.map(o => o.core_id)
   ]);
 
-  const participatedCores = MOCK_CORES.filter(c => participatedCoreIds.has(c.id));
+  const participatedCores = (researchContext?.cores||[]).filter((c:any) => participatedCoreIds.has(c.id));
 
   const handlePrint = () => {
     window.print();
@@ -68,9 +69,7 @@ export const ParticipationCertificate: React.FC = () => {
       <div className="nature-card p-10 bg-gradient-to-b from-emerald-50/60 via-white to-amber-50/40 border-8 border-emerald-900/30 rounded-3xl shadow-2xl relative overflow-hidden print:border-8 print:border-emerald-900 print:shadow-none print:m-0 print:rounded-none">
 
         {/* DEMO WATERMARK / BADGE */}
-        <div className="absolute top-6 right-6 bg-amber-500 text-slate-950 text-[10px] font-black px-3 py-1 rounded-full uppercase tracking-wider shadow-sm z-10">
-          🧪 DEMO ORTAMI — SENTETİK KATILIM KAYDI
-        </div>
+        {currentUser.data_status === 'DEMO' && <div className="absolute top-6 right-6 bg-amber-500 text-slate-950 text-[10px] font-black px-3 py-1 rounded-full uppercase tracking-wider shadow-sm z-10">🧪 DEMO ORTAMI — SENTETİK KATILIM KAYDI</div>}
 
         {/* BORDER INNER ACCENT */}
         <div className="border-2 border-emerald-800/20 p-8 rounded-2xl space-y-8 text-center relative z-0 bg-white/80 backdrop-blur-xs">
@@ -102,7 +101,7 @@ export const ParticipationCertificate: React.FC = () => {
             </h3>
 
             <p className="text-xs sm:text-sm text-slate-800 leading-relaxed font-medium">
-              adlı öğrencinin, <strong>{currentSchool.name}</strong> bünyesinde Dostluk Ormanları projesinin bilimsel araştırma ve doğa gözlemi sürecine katılımını belgelemek amacıyla düzenlenmiştir.
+              adlı katılımcının, <strong>{currentSchool?.name || 'okul bilgisi yüklenemedi'}</strong> bünyesinde Dostluk Ormanları projesinin bilimsel araştırma ve doğa gözlemi sürecine katılımını belgelemek amacıyla düzenlenmiştir.
             </p>
           </div>
 
@@ -113,7 +112,7 @@ export const ParticipationCertificate: React.FC = () => {
                 Katılım Sağlanan Bilimsel Çekirdek Alanları:
               </span>
               <div className="flex flex-wrap justify-center gap-2 font-semibold text-emerald-800">
-                {participatedCores.map(c => (
+                {participatedCores.map((c:any) => (
                   <span key={c.id} className="bg-white border border-emerald-200 px-3 py-1 rounded-lg shadow-2xs">
                     {c.name}
                   </span>
@@ -126,7 +125,7 @@ export const ParticipationCertificate: React.FC = () => {
           <div className="pt-6 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-600 gap-4">
 
             <div className="text-left space-y-1">
-              <p><strong>Okul:</strong> {currentSchool.name}</p>
+              <p><strong>Okul:</strong> {currentSchool?.name || 'Okul bilgisi yüklenemedi'}</p>
               <p><strong>Sınıf / Düzey:</strong> {currentUser.grade_level || '5-6'}. Sınıf</p>
             </div>
 

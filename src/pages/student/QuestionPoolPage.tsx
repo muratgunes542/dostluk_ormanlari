@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { HelpCircle, CheckCircle2, MessageSquare, ArrowRight, Plus } from 'lucide-react';
 import { useScience } from '../../context/ScienceContext';
 import { AiResearchAssistant } from '../../components/common/AiResearchAssistant';
@@ -6,12 +6,18 @@ import { AiResearchAssistant } from '../../components/common/AiResearchAssistant
 export const QuestionPoolPage: React.FC = () => {
   const { questions, addQuestion } = useScience();
   const [newQuestionText, setNewQuestionText] = useState<string>('');
-  const [showAiGuide, setShowAiGuide] = useState<boolean>(true);
+  const showAiGuide = true;
+  const [activities, setActivities] = useState<any[]>([]);
+  const [activityId, setActivityId] = useState('');
+  const [loadError, setLoadError] = useState('');
+  useEffect(() => { fetch('/api/activities/catalog',{credentials:'include'}).then(async r=>{if(!r.ok)throw new Error('Etkinlik kataloğu yüklenemedi.');const data=await r.json();setActivities(data.activities||[]);}).catch(e=>setLoadError(e.message)); }, []);
 
   const handleCreateQuestion = (e: React.FormEvent) => {
     e.preventDefault();
     if (newQuestionText.trim().length > 5) {
-      addQuestion(newQuestionText, 'core-001', 'act-101');
+      const activity=activities.find(a=>a.id===activityId);
+      if (!activity) return;
+      void addQuestion(newQuestionText, activity.core_id, activityId);
       setNewQuestionText('');
     }
   };
@@ -38,6 +44,8 @@ export const QuestionPoolPage: React.FC = () => {
         </h3>
 
         <form onSubmit={handleCreateQuestion} className="space-y-3">
+          <label className="block text-xs font-semibold">Etkinlik<select required value={activityId} onChange={e=>setActivityId(e.target.value)} className="mt-1 block w-full rounded-xl border bg-white p-3"><option value="">Etkinlik seçin</option>{activities.map(a=><option key={a.id} value={a.id}>{a.code} · {a.name}</option>)}</select></label>
+          {loadError&&<p role="alert" className="text-sm text-red-700">{loadError}</p>}
           <textarea
             value={newQuestionText}
             onChange={(e) => setNewQuestionText(e.target.value)}
@@ -56,7 +64,7 @@ export const QuestionPoolPage: React.FC = () => {
 
           <button
             type="submit"
-            disabled={!newQuestionText.trim()}
+            disabled={!newQuestionText.trim() || !activityId}
             className={`px-5 py-2.5 rounded-xl text-xs font-bold text-white transition-all shadow-sm ${
               newQuestionText.trim() ? 'bg-amber-600 hover:bg-amber-700 cursor-pointer' : 'bg-slate-300 cursor-not-allowed'
             }`}
@@ -74,7 +82,7 @@ export const QuestionPoolPage: React.FC = () => {
           <div key={q.id} className="nature-card p-6 border-l-4 border-l-amber-500 space-y-3">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold text-slate-500 uppercase">
-                {q.student_name || 'Ada'} • {q.day_number}. Gün Sorusu
+                {q.student_name || 'Katılımcı'} • {q.day_number}. Gün Sorusu
               </span>
               {q.transferred_to_next_research ? (
                 <span className="bg-amber-100 text-amber-900 text-xs font-extrabold px-3 py-1 rounded-full flex items-center gap-1">

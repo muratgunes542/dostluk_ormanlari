@@ -12,48 +12,39 @@ export async function runMigrations() {
     )
   `);
 
-  const version = '001_initial_schema';
+  const migrationsPath = path.resolve(process.cwd(), 'migrations');
+  const migrationFiles = fs.readdirSync(migrationsPath)
+    .filter(file => /^\d+_[a-z0-9_-]+\.sql$/i.test(file))
+    .sort();
 
-  const check = await db.execute({
-    sql: `SELECT 1 FROM schema_migrations WHERE version = ?`,
-    args: [version]
-  });
+  for (const file of migrationFiles) {
+    const version = file.replace(/\.sql$/i, '');
+    const check = await db.execute({
+      sql: `SELECT 1 FROM schema_migrations WHERE version = ?`,
+      args: [version]
+    });
+    if (check.rows.length > 0) {
+      console.log(`Migration ${version} already applied. Skipping.`);
+      continue;
+    }
 
-  if (check.rows.length > 0) {
-    console.log(`Migration ${version} already applied. Skipping.`);
-    return;
-  }
+    const sql = fs.readFileSync(path.join(migrationsPath, file), 'utf8');
+    const statements = sql.split('\n')
+      .filter(line => !line.trim().startsWith('--'))
+      .join('\n')
+      .split(';')
+      .map(statement => statement.trim())
+      .filter(Boolean);
+    const batchStatements: any[] = statements.map(statement => ({ sql: statement, args: [] }));
+    batchStatements.push({ sql: `INSERT INTO schema_migrations (version) VALUES (?)`, args: [version] });
 
-  const schemaPath = path.resolve(process.cwd(), 'migrations/001_initial_schema.sql');
-  if (!fs.existsSync(schemaPath)) {
-    throw new Error(`Migration file not found at ${schemaPath}`);
-  }
-  const sql = fs.readFileSync(schemaPath, 'utf8');
-
-  const cleanSql = sql
-    .split('\n')
-    .map(line => line.trim())
-    .filter(line => !line.startsWith('--') && line.length > 0)
-    .join('\n');
-
-  const statements = cleanSql
-    .split(';')
-    .map(s => s.trim())
-    .filter(s => s.length > 0);
-
-  const batchStatements: any[] = statements.map(stmt => ({ sql: stmt, args: [] }));
-
-  batchStatements.push({
-    sql: `INSERT INTO schema_migrations (version) VALUES (?)`,
-    args: [version]
-  });
-
-  try {
-    await db.batch(batchStatements, 'write');
-    console.log(`Migration ${version} executed and recorded successfully in an atomic transaction.`);
-  } catch (err: any) {
-    console.error(`Migration ${version} failed and was rolled back automatically:`, err.message);
-    throw err;
+    try {
+      await db.batch(batchStatements, 'write');
+      console.log(`Migration ${version} executed and recorded successfully in an atomic transaction.`);
+    } catch (err: any) {
+      console.error(`Migration ${version} failed and was rolled back automatically:`, err.message);
+      throw err;
+    }
   }
 }
 

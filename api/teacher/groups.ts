@@ -1,0 +1,5 @@
+import { db } from '../../src/lib/db';
+import { getManagementUser } from '../lib/adminSecurity';
+import { demoVisibilityClause } from '../../src/server/demoEnvironment';
+
+export default async function handler(req:any,res:any){if(req.method!=='GET')return res.status(405).json({error:'Method not allowed'});const user=await getManagementUser(req);if(!user)return res.status(401).json({error:'Oturum gerekli.'});if(user.role!=='TEACHER')return res.status(403).json({error:'Öğretmen rolü gerekli.'});const gv=await demoVisibilityClause('g');const sv=await demoVisibilityClause('st');const schoolVisible=await demoVisibilityClause('s');const result=await db.execute({sql:`SELECT g.id,g.name,g.school_id,g.grade_level,s.name AS school_name,(SELECT COUNT(*) FROM students st WHERE st.group_id=g.id AND ${sv}) AS student_count FROM project_groups g JOIN teachers t ON t.id=g.teacher_id JOIN schools s ON s.id=g.school_id WHERE t.user_id=? AND ${gv} AND ${schoolVisible}`,args:[user.id]});return res.status(200).json({groups:result.rows});}

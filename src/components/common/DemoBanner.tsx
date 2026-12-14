@@ -1,12 +1,14 @@
-import React from 'react';
-import { FlaskConical, AlertCircle } from 'lucide-react';
+import React,{useEffect,useState} from 'react';
+import { FlaskConical } from 'lucide-react';
 
 interface DemoBannerProps {
   dataStatus?: string;
 }
 
 export const DemoBanner: React.FC<DemoBannerProps> = ({ dataStatus = 'DEMO' }) => {
-  if (dataStatus === 'REAL') {
+  const [visible,setVisible]=useState(true);
+  useEffect(()=>{let active=true;fetch('/api/demo-status',{credentials:'include'}).then(r=>r.json()).then(s=>{if(active)setVisible(s.visible!==false)}).catch(()=>{});return()=>{active=false}},[]);
+  if (dataStatus === 'REAL'||!visible) {
     return null;
   }
 

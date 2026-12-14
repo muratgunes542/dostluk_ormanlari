@@ -1,18 +1,24 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { DemoGuide } from '../common/DemoGuide';
 import { ClipboardCheck, Users, Save, Printer, Award } from 'lucide-react';
 import { useScience } from '../../context/ScienceContext';
-import { MOCK_STUDENTS, MOCK_ACTIVITIES } from '../../services/mockDataService';
 
 export const InstructorObservationForm: React.FC = () => {
   const { addInstructorObservation, instructorObservations } = useScience();
 
-  const [studentId, setStudentId] = useState<string>(MOCK_STUDENTS[0].id);
-  const [activityId, setActivityId] = useState<string>(MOCK_ACTIVITIES[0].id);
+  const [students, setStudents] = useState<any[]>([]);
+  const [activities, setActivities] = useState<any[]>([]);
+  const [loadError, setLoadError] = useState('');
+  const [studentId, setStudentId] = useState<string>('');
+  const [activityId, setActivityId] = useState<string>('');
   const [dayNumber, setDayNumber] = useState<number>(1);
   const [participationScore, setParticipationScore] = useState<number>(4);
   const [observationNotes, setObservationNotes] = useState<string>('');
   const [selectedFlags, setSelectedFlags] = useState<string[]>(['Aktif Katılım']);
+  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+
+  useEffect(() => { Promise.all([fetch('/api/research/participants',{credentials:'include'}),fetch('/api/activities/catalog',{credentials:'include'})]).then(async ([s,a])=>{if(!s.ok||!a.ok)throw new Error('Katılımcı veya etkinlik listesi yüklenemedi.');const [sd,ad]=await Promise.all([s.json(),a.json()]);setStudents(sd.students||[]);setActivities(ad.activities||[]);}).catch(e=>setLoadError(e.message)); }, []);
 
   const availableFlags = [
     'Aktif Katılım',
@@ -31,11 +37,12 @@ export const InstructorObservationForm: React.FC = () => {
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!observationNotes.trim()) return;
+    if (!observationNotes.trim() || !studentId || !activityId || isSubmitting) return;
 
-    addInstructorObservation(
+    setIsSubmitting(true);
+    const ok = await addInstructorObservation(
       studentId,
       activityId,
       dayNumber,
@@ -43,10 +50,13 @@ export const InstructorObservationForm: React.FC = () => {
       observationNotes,
       selectedFlags
     );
+    setIsSubmitting(false);
 
-    setSuccessMessage('📋 Eğitmen gözlem formu ve pedagojik değerlendirme kaydedildi!');
-    setObservationNotes('');
-    setTimeout(() => setSuccessMessage(null), 4000);
+    if (ok) {
+      setSuccessMessage('📋 Eğitmen gözlem formu ve pedagojik değerlendirme kaydedildi!');
+      setObservationNotes('');
+      setTimeout(() => setSuccessMessage(null), 4000);
+    }
   };
 
   const handlePrint = () => {
@@ -55,6 +65,7 @@ export const InstructorObservationForm: React.FC = () => {
 
   return (
     <div className="max-w-4xl mx-auto space-y-6 print:max-w-none print:w-full print:p-0">
+      <DemoGuide />
       {/* Header & Print Toolbar */}
       <div className="flex items-center justify-between print:hidden">
         <div>
@@ -104,8 +115,9 @@ export const InstructorObservationForm: React.FC = () => {
               onChange={(e) => setStudentId(e.target.value)}
               className="w-full p-2.5 border border-slate-300 rounded-xl outline-none focus:ring-2 focus:ring-amber-600 bg-white font-bold"
             >
-              {MOCK_STUDENTS.map(s => (
-                <option key={s.id} value={s.id}>{s.display_name} ({s.grade_level}. Sınıf)</option>
+              <option value="">Öğrenci seçin</option>
+              {students.map(s => (
+                <option key={s.id} value={s.id}>{s.participant_code||'Kod tanımlanmamış'} ({s.grade_level}. Sınıf)</option>
               ))}
             </select>
           </div>
@@ -117,11 +129,14 @@ export const InstructorObservationForm: React.FC = () => {
               onChange={(e) => setActivityId(e.target.value)}
               className="w-full p-2.5 border border-slate-300 rounded-xl outline-none focus:ring-2 focus:ring-amber-600 bg-white"
             >
-              {MOCK_ACTIVITIES.map(a => (
+              <option value="">Etkinlik seçin</option>
+              {activities.map(a => (
                 <option key={a.id} value={a.id}>{a.code} - {a.name.substring(0, 25)}...</option>
               ))}
             </select>
           </div>
+
+          {loadError&&<p role="alert" className="text-red-700">{loadError}</p>}
 
           <div className="space-y-1">
             <label className="font-semibold text-slate-700">Etkinlik Günü (1–5):</label>
@@ -209,10 +224,13 @@ export const InstructorObservationForm: React.FC = () => {
         <div className="flex justify-end pt-4">
           <button
             type="submit"
-            className="px-6 py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold transition-all shadow-md flex items-center gap-2 cursor-pointer"
+            disabled={isSubmitting}
+            className={`px-6 py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold transition-all shadow-md flex items-center gap-2 cursor-pointer ${
+              isSubmitting ? 'opacity-50 cursor-not-allowed' : ''
+            }`}
           >
             <Save className="w-4 h-4" />
-            <span>Eğitmen Gözlemini Kaydet</span>
+            <span>{isSubmitting ? 'Kaydediliyor...' : 'Eğitmen Gözlemini Kaydet'}</span>
           </button>
         </div>
       </form>

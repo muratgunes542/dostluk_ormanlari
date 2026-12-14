@@ -1,4 +1,4 @@
-import { db } from '../src/lib/db';
+import { db, databaseLabel } from '../src/lib/db';
 
 export default async function handler(req: any, res: any) {
   if (req.method !== 'GET') {
@@ -40,6 +40,7 @@ export default async function handler(req: any, res: any) {
     return res.status(200).json({
       status: 'healthy',
       database: 'connected',
+      databaseLabel,
       foreignKeys: fkEnabled ? 'active' : 'inactive',
       migrationVersion,
       timestamp: new Date().toISOString()
