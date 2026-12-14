@@ -256,3 +256,16 @@ export interface SisterSchoolComparison {
   notes: string;
   data_status: DataStatus;
 }
+
+export interface InstructorObservation {
+  id: string;
+  student_id: string;
+  teacher_id: string;
+  activity_id: string;
+  day_number: number;
+  participation_score: number; // 1-4
+  observation_notes: string;
+  pedagogical_flags: string[];
+  data_status: DataStatus;
+  created_at: string;
+}

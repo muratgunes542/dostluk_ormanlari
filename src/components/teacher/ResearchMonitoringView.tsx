@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Compass,
@@ -12,19 +12,20 @@ import {
   ExternalLink
 } from 'lucide-react';
 import { useScience } from '../../context/ScienceContext';
-import { MOCK_LEARNING_DIMENSIONS, MOCK_STUDENTS } from '../../services/mockDataService';
 
 export const ResearchMonitoringView: React.FC = () => {
   const { questions, observations, measurements, rubricScores } = useScience();
-  const [selectedStudentId, setSelectedStudentId] = useState<string>('stu-001');
-
-  const selectedStudent = MOCK_STUDENTS.find(s => s.id === selectedStudentId) || MOCK_STUDENTS[0];
+  const [students, setStudents] = useState<any[]>([]);
+  const [dimensions, setDimensions] = useState<any[]>([]);
+  const [selectedStudentId, setSelectedStudentId] = useState<string>('');
+  useEffect(() => { Promise.all([fetch('/api/research/participants',{credentials:'include'}),fetch('/api/research/dimensions',{credentials:'include'})]).then(async ([s,d])=>{if(!s.ok||!d.ok)throw new Error('Araştırma listeleri yüklenemedi.');const sj=await s.json(),dj=await d.json();setStudents(sj.students||[]);setDimensions(dj.dimensions||[]);}).catch(()=>{setStudents([]);setDimensions([]);}); }, []);
 
   // Filter evidence strictly for selected student
-  const studentQuestions = questions.filter(q => q.student_id === selectedStudentId || selectedStudentId === 'stu-001');
-  const studentObservations = observations.filter(o => o.student_id === selectedStudentId || selectedStudentId === 'stu-001');
-  const studentMeasurements = measurements;
-  const studentRubrics = rubricScores.filter(r => r.student_id === selectedStudentId || selectedStudentId === 'stu-001');
+  const studentQuestions = questions.filter(q => q.student_id === selectedStudentId);
+  const studentObservations = observations.filter(o => o.student_id === selectedStudentId);
+  const studentObservationIds = new Set(studentObservations.map(o => o.id));
+  const studentMeasurements = measurements.filter(m => studentObservationIds.has(m.observation_id));
+  const studentRubrics = rubricScores.filter(r => r.student_id === selectedStudentId);
 
   // Check evidence states for Section A Timeline
   const hasQuestion = studentQuestions.length > 0;
@@ -99,8 +100,8 @@ export const ResearchMonitoringView: React.FC = () => {
             onChange={(e) => setSelectedStudentId(e.target.value)}
             className="bg-white text-xs font-bold text-slate-800 px-3 py-1.5 rounded-lg border border-slate-300 outline-none cursor-pointer"
           >
-            {MOCK_STUDENTS.map(s => (
-              <option key={s.id} value={s.id}>{s.display_name} ({s.grade_level}. Sınıf)</option>
+            {students.map(s => (
+              <option key={s.id} value={s.id}>{s.participant_code} ({s.grade_level}. Sınıf)</option>
             ))}
           </select>
 
@@ -198,15 +199,15 @@ export const ResearchMonitoringView: React.FC = () => {
           </p>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-            {MOCK_LEARNING_DIMENSIONS.map((dim) => {
+            {dimensions.map((dim) => {
               const matchedRubrics = studentRubrics.filter(r => r.dimension_id === dim.id);
               const hasScore = matchedRubrics.length > 0;
-              const score = hasScore ? matchedRubrics[0].score : 4; // Ada for demo
+              const score = hasScore ? matchedRubrics[0].score : null;
               return (
                 <div key={dim.id} className="p-2.5 bg-slate-50 rounded-xl border flex items-center justify-between">
                   <span className="font-semibold text-slate-800 text-[11px]">{dim.code} • {dim.name}</span>
                   <span className="font-black text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded text-[11px]">
-                    {score} / 4
+                    {score === null ? 'Değerlendirilmedi' : `${score} / 4`}
                   </span>
                 </div>
               );

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   Compass,
@@ -11,36 +11,31 @@ import {
   ArrowLeft,
   TreeDeciduous
 } from 'lucide-react';
-import { MOCK_ACTIVITIES, MOCK_MEASUREMENTS } from '../../services/mockDataService';
 import { AiResearchAssistant } from '../../components/common/AiResearchAssistant';
 import { useScience } from '../../context/ScienceContext';
 
 export const DayResearchFlow: React.FC = () => {
   const { activityId } = useParams<{ activityId: string }>();
   const navigate = useNavigate();
-  const { addQuestion } = useScience();
-
-  const activity = MOCK_ACTIVITIES.find(a => a.id === activityId) || MOCK_ACTIVITIES[0];
+  const { addQuestion, measurements } = useScience();
+  const [activities,setActivities]=useState<any[]>([]);const [loadError,setLoadError]=useState('');const [submitError,setSubmitError]=useState('');const [loading,setLoading]=useState(true);
+  useEffect(()=>{fetch('/api/activities/catalog',{credentials:'include'}).then(async r=>{const d=await r.json();if(!r.ok)throw new Error(d.error||'Etkinlik yüklenemedi.');setActivities(d.activities||[]);}).catch(e=>setLoadError(e.message)).finally(()=>setLoading(false));},[]);
+  const activity = activities.find(a => a.id === activityId);
 
   // Steps state
   const [currentStep, setCurrentStep] = useState<number>(1);
 
   // Form states
   const [questionText, setQuestionText] = useState<string>(
-    'Ağacın gölgesi gün içinde saat saat nasıl değişiyor?'
+    ''
   );
   const [predictionText, setPredictionText] = useState<string>(
-    'Öğle vakti güneş en tepedeyken gölge boyu en kısa, sabah ve akşamüstü en uzun olacaktır.'
+    ''
   );
-  const [measurements] = useState(MOCK_MEASUREMENTS.slice(2, 5));
-  const [reflectionLearned, setReflectionLearned] = useState<string>(
-    'Güneşin gökyüzündeki açısı değiştikçe gölge boyunun ters orantılı olarak değiştiğini ölçüm sonuçlarıyla kanıtladık.'
-  );
-  const [reflectionUncertain, setReflectionUncertain] = useState<string>(
-    'Gölge boyunun toprak sıcaklığını ve nemini tam olarak kaç derece etkilediğinden henüz emin değiliz.'
-  );
+  const [reflectionLearned, setReflectionLearned] = useState<string>('');
+  const [reflectionUncertain, setReflectionUncertain] = useState<string>('');
   const [newResearchQuestion, setNewResearchQuestion] = useState<string>(
-    'Gölge değişirken ağacın altındaki toprak nemi de gölgeyle ilişkili olarak değişiyor mu?'
+    ''
   );
   const [isSubmitted, setIsSubmitted] = useState<boolean>(false);
 
@@ -56,16 +51,20 @@ export const DayResearchFlow: React.FC = () => {
     }
   };
 
-  const handleSubmitFlow = (e: React.FormEvent) => {
+  const handleSubmitFlow = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (newResearchQuestion && newResearchQuestion.trim().length > 5) {
-      addQuestion(newResearchQuestion, activity.core_id, activity.id);
-    }
-    setIsSubmitted(true);
+    if(!activity||!newResearchQuestion.trim()||newResearchQuestion.trim().length<6)return;
+    setSubmitError('');
+    if(predictionText.trim()){const prediction=await fetch('/api/research/predictions',{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({activityId:activity.id,predictionText:predictionText.trim()})});if(!prediction.ok){const data=await prediction.json().catch(()=>({}));setSubmitError(data.error||'Tahmin kaydedilemedi.');return;}}
+    if(await addQuestion(newResearchQuestion, activity.core_id, activity.id))setIsSubmitted(true);
   };
+
+  if(loading)return <main className="mx-auto max-w-4xl p-8">Etkinlik yükleniyor…</main>;
+  if(loadError||!activity)return <main className="mx-auto max-w-4xl space-y-3 p-8"><p role="alert" className="text-red-800">{loadError||'Bu etkinlik bulunamadı.'}</p><button onClick={()=>navigate('/student')} className="underline">Etkinlik listesine dön</button></main>;
 
   return (
     <div className="max-w-5xl mx-auto px-4 py-8 space-y-6">
+      {submitError && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{submitError}</p>}
 
       {/* Header & Back Button */}
       <div className="flex items-center justify-between">
@@ -280,7 +279,7 @@ export const DayResearchFlow: React.FC = () => {
             {isSubmitted && (
               <div className="p-4 bg-emerald-100 text-emerald-900 rounded-xl text-xs font-bold flex items-center gap-2">
                 <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
-                <span>Tebrikler Ada! Araştırma kaydın ve yeni sorun öğretmen havuzuna başarıyla gönderildi!</span>
+                <span>Araştırma kaydın ve yeni sorun öğretmen havuzuna başarıyla gönderildi.</span>
               </div>
             )}
           </div>

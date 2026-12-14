@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Printer,
   TreeDeciduous,
@@ -21,11 +21,12 @@ import {
 import { ResponsiveContainer as ReResponsive, RadarChart as ReRadarChart, PolarGrid as ReGrid, PolarAngleAxis as ReAngleAxis, PolarRadiusAxis as ReRadiusAxis, Radar as ReRadar } from 'recharts';
 import { useAuth } from '../../context/AuthContext';
 import { useScience } from '../../context/ScienceContext';
-import { MOCK_LEARNING_DIMENSIONS, MOCK_SCHOOLS } from '../../services/mockDataService';
 
 export const ScientificPortfolio: React.FC = () => {
   const { currentUser } = useAuth();
   const { questions, observations, measurements, mapPoints, rubricScores, comparisons, transferredQuestion } = useScience();
+  const [researchContext,setResearchContext]=useState<any>(null);
+  useEffect(()=>{fetch('/api/research/context',{credentials:'include'}).then(async r=>{if(!r.ok)throw new Error();setResearchContext(await r.json());}).catch(()=>setResearchContext(null));},[]);
 
   if (!currentUser) {
     return (
@@ -42,22 +43,22 @@ export const ScientificPortfolio: React.FC = () => {
   }
 
   // Rule 1: Dynamic Active Student Filtering
-  const studentQuestions = questions.filter(q => q.student_id === 'stu-001' || currentUser.role === 'STUDENT');
-  const studentObservations = observations.filter(o => o.student_id === 'stu-001' || currentUser.role === 'STUDENT');
-  const studentMeasurements = measurements;
+  const studentQuestions = currentUser.role === 'STUDENT' ? questions : [];
+  const studentObservations = currentUser.role === 'STUDENT' ? observations : [];
+  const studentObservationIds = new Set(studentObservations.map(o=>o.id));
+  const studentMeasurements = measurements.filter(m=>studentObservationIds.has(m.observation_id));
   const studentMapPoints = mapPoints;
 
   // Rule 4: Dynamic Rubric Score Filtering for Currently Active Student
-  const studentRubrics = rubricScores.filter(r => r.student_id === 'stu-001');
+  const studentRubrics = currentUser.role === 'STUDENT' ? rubricScores : [];
 
   // Compute Radar Chart data ONLY if student rubrics exist
   const hasRubrics = studentRubrics.length > 0;
 
-  const radarData = MOCK_LEARNING_DIMENSIONS.map(dim => {
+  const radarData = (researchContext?.dimensions||[]).flatMap((dim:any) => {
     const dimRubrics = studentRubrics.filter(r => r.dimension_id === dim.id);
-    const avgScore = dimRubrics.length > 0
-      ? dimRubrics.reduce((acc, curr) => acc + curr.score, 0) / dimRubrics.length
-      : 3.5; // fallback default for Ada's portfolio
+    if (!dimRubrics.length) return [];
+    const avgScore = dimRubrics.reduce((acc, curr) => acc + curr.score, 0) / dimRubrics.length;
     return {
       dimension: dim.name.replace('Bilimsel ', ''),
       score: avgScore
@@ -65,7 +66,7 @@ export const ScientificPortfolio: React.FC = () => {
   });
 
   // Dynamic Student School
-  const currentSchool = MOCK_SCHOOLS.find(s => s.id === currentUser.school_id) || MOCK_SCHOOLS[0];
+  const currentSchool = researchContext?.school;
 
   const handlePrint = () => {
     window.print();
@@ -107,7 +108,7 @@ export const ScientificPortfolio: React.FC = () => {
               </span>
               <h2 className="text-2xl font-black mt-1 text-white">{currentUser.name}</h2>
               <p className="text-xs text-emerald-100">
-                {currentSchool.name} • {currentUser.grade_level || '5-6'}. Sınıf • Ağaç Dedektifleri Grubu
+                {currentSchool?.name || 'Okul bilgisi yüklenemedi'} • {currentUser.grade_level || 'Sınıf bilgisi yok'}
               </p>
             </div>
 
@@ -270,7 +271,7 @@ export const ScientificPortfolio: React.FC = () => {
                     <ReGrid stroke="#cbd5e1" />
                     <ReAngleAxis dataKey="dimension" tick={{ fill: '#334155', fontSize: 9, fontWeight: 'bold' }} />
                     <ReRadiusAxis angle={30} domain={[0, 4]} tick={{ fontSize: 8 }} />
-                    <ReRadar name="Ada" dataKey="score" stroke="#047857" fill="#10b981" fillOpacity={0.5} />
+                    <ReRadar name="Katılımcı" dataKey="score" stroke="#047857" fill="#10b981" fillOpacity={0.5} />
                   </ReRadarChart>
                 </ReResponsive>
               </div>

@@ -1,0 +1,2 @@
+import {db} from '../src/lib/db';
+export default async function handler(req:any,res:any){if(req.method!=='GET')return res.status(405).json({error:'Method not allowed'});try{const result=await db.execute('SELECT is_visible FROM demo_environment_settings WHERE id=1');res.setHeader?.('Cache-Control','no-store');return res.status(200).json({visible:Number(result.rows[0]?.is_visible??1)===1})}catch{return res.status(200).json({visible:true})}}

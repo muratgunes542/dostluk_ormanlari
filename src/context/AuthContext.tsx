@@ -1,95 +1,106 @@
-import React, { createContext, useContext, useState } from 'react';
+import React, { createContext, useContext, useState, useEffect } from 'react';
 import { UserProfile, UserRole } from '../types';
-import { MOCK_USERS } from '../services/mockDataService';
 
 interface AuthContextType {
   currentUser: UserProfile | null;
   currentRole: UserRole | null;
-  switchRole: (role: UserRole | null) => void;
-  logout: () => void;
+  isLoading: boolean;
+  login: (email: string, password: string) => Promise<{ success: boolean; error?: string; role?: UserRole }>;
+  switchRole: (role: UserRole | null) => Promise<void>;
+  logout: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  // FIND-02 Fix: Initial state does NOT default to 'STUDENT' if dostluk_role is null.
-  const [currentRole, setCurrentRole] = useState<UserRole | null>(() => {
-    const savedRole = localStorage.getItem('dostluk_role');
-    return savedRole ? (savedRole as UserRole) : null; // Unauthenticated guest on fresh load
-  });
+  const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
+  const [currentRole, setCurrentRole] = useState<UserRole | null>(null);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
 
-  const [currentUser, setCurrentUser] = useState<UserProfile | null>(() => {
-    const savedRole = localStorage.getItem('dostluk_role');
-    if (!savedRole) return null; // Unauthenticated guest
-
-    const role = savedRole as UserRole;
-    if (role === 'TEACHER') return MOCK_USERS[1];
-    if (role === 'ADMIN') return {
-      id: 'usr-admin-001',
-      name: 'Sistem Yöneticisi',
-      email: 'admin@dostluk.org',
-      role: 'ADMIN',
-      school_id: 'sch-001',
-      data_status: 'DEMO'
-    };
-    if (role === 'DEMO_VIEWER') return {
-      id: 'usr-demo-001',
-      name: 'Demo İzleyici',
-      email: 'viewer@demo.dostluk.org',
-      role: 'DEMO_VIEWER',
-      school_id: 'sch-001',
-      data_status: 'DEMO'
-    };
-    if (role === 'STUDENT') return MOCK_USERS[0];
-    return null;
-  });
-
-  const switchRole = (role: UserRole | null) => {
-    if (!role) {
-      setCurrentRole(null);
-      setCurrentUser(null);
-      localStorage.removeItem('dostluk_role');
-      return;
+  useEffect(() => {
+    let isMounted = true;
+    async function checkSession() {
+      try {
+        const res = await fetch('/api/auth/session', {
+          method: 'GET',
+          credentials: 'include'
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data.authenticated && data.user && isMounted) {
+            setCurrentUser(data.user);
+            setCurrentRole(data.user.role);
+          }
+        }
+      } catch (err) {
+        console.error('Session check failed:', err);
+      } finally {
+        if (isMounted) {
+          setIsLoading(false);
+        }
+      }
     }
+    checkSession();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
-    setCurrentRole(role);
-    localStorage.setItem('dostluk_role', role);
-    if (role === 'TEACHER') {
-      setCurrentUser(MOCK_USERS[1]);
-    } else if (role === 'ADMIN') {
-      setCurrentUser({
-        id: 'usr-admin-001',
-        name: 'Sistem Yöneticisi',
-        email: 'admin@dostluk.org',
-        role: 'ADMIN',
-        school_id: 'sch-001',
-        data_status: 'DEMO'
+  const login = async (email: string, password: string): Promise<{ success: boolean; error?: string; role?: UserRole }> => {
+    try {
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password }),
+        credentials: 'include'
       });
-    } else if (role === 'DEMO_VIEWER') {
-      setCurrentUser({
-        id: 'usr-demo-001',
-        name: 'Demo İzleyici',
-        email: 'viewer@demo.dostluk.org',
-        role: 'DEMO_VIEWER',
-        school_id: 'sch-001',
-        data_status: 'DEMO'
-      });
-    } else if (role === 'STUDENT') {
-      setCurrentUser(MOCK_USERS[0]);
-    } else {
-      setCurrentUser(null);
+
+      if (res.ok) {
+        const data = await res.json();
+        if (data.success && data.user) {
+          setCurrentUser(data.user);
+          setCurrentRole(data.user.role);
+          return { success: true, role: data.user.role };
+        }
+      }
+      if (res.status === 401) return { success: false, error: 'E-posta/katılımcı kodu veya parola hatalı.' };
+      else {
+        const details = await res.json().catch(() => ({}));
+        return { success: false, error: details.error || 'Giriş servisi şu anda isteği tamamlayamadı. Sunucu/veritabanı bağlantısını kontrol edin.' };
+      }
+    } catch (err) {
+      console.error('Login request failed:', err);
+      return { success: false, error: 'Giriş sunucusuna ulaşılamadı. Uygulama sunucusunun çalıştığını kontrol edin.' };
     }
   };
 
-  // Shared Device Logout Handler
-  const logout = () => {
-    localStorage.removeItem('dostluk_role');
-    setCurrentRole(null);
-    setCurrentUser(null);
+  const switchRole = async (role: UserRole | null) => {
+    if (!role) {
+      await logout();
+      return;
+    }
+    // If role requested is different from current role, redirect to login page
+    if (currentUser?.role !== role) {
+      await logout();
+    }
+  };
+
+  const logout = async () => {
+    try {
+      await fetch('/api/auth/logout', {
+        method: 'POST',
+        credentials: 'include'
+      });
+    } catch (err) {
+      console.error('Logout request failed:', err);
+    } finally {
+      setCurrentUser(null);
+      setCurrentRole(null);
+    }
   };
 
   return (
-    <AuthContext.Provider value={{ currentUser, currentRole, switchRole, logout }}>
+    <AuthContext.Provider value={{ currentUser, currentRole, isLoading, login, switchRole, logout }}>
       {children}
     </AuthContext.Provider>
   );

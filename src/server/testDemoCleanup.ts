@@ -1,0 +1,17 @@
+import fs from 'fs';import path from 'path';
+const dir=fs.mkdtempSync(path.join(process.env.TEMP||process.cwd(),'.demo-clean-test-'));process.env.TURSO_DATABASE_URL=`file:${path.join(dir,'demo.db')}`;process.env.NODE_ENV='test';
+async function main(){
+ const [{db},{runMigrations},{createSession},{default:api}]=await Promise.all([import('../lib/db'),import('./migrate'),import('./auth'),import('../../api/admin/demo-data')]);await runMigrations();
+ await db.execute(`INSERT INTO schools(id,name,city,ecological_region,latitude,longitude,data_status) VALUES ('real-school','Real','Test','Test',1,1,'REAL'),('demo-school','Demo','Test','Test',1,1,'DEMO')`);
+ await db.execute(`INSERT INTO users(id,name,email,password_hash,role,school_id,data_status) VALUES ('admin','Admin','admin@demo-test.local','x','ADMIN','real-school','REAL'),('demo-admin','Demo Admin','demo-admin@demo-test.local','x','ADMIN','demo-school','DEMO'),('real-user','Real','real@demo-test.local','x','TEACHER','real-school','REAL'),('demo-user','Demo','demo@demo-test.local','x','TEACHER','demo-school','DEMO')`);
+ await db.execute(`INSERT INTO project_groups(id,school_id,name,grade_level,data_status) VALUES ('real-group','real-school','Real','5-6','REAL'),('demo-group','demo-school','Demo','5-6','DEMO')`);
+ await db.execute(`INSERT INTO students(id,user_id,group_id,display_name,grade_level,data_status) VALUES ('real-student','real-user','real-group','Real','5-6','REAL'),('demo-student','demo-user','demo-group','Demo','5-6','DEMO')`);
+ const token=await createSession('admin');const call=async(method:string,body:any={})=>{const res:any={statusCode:200,body:null,status(n:number){this.statusCode=n;return this},json(x:any){this.body=x;return this}};await api({method,headers:{cookie:`dostluk_session=${token}`},body},res);return res};
+ const preview=await call('GET');if(preview.statusCode!==200||preview.body.counts.students!==1)throw new Error('DEMO preview counts incorrect');
+ const hidden=await call('POST',{action:'hide'});if(hidden.body.visibility!=='HIDDEN')throw new Error('Hide action failed');
+ const denied=await call('POST',{action:'purge',confirmationToken:preview.body.confirmationToken,confirmationText:preview.body.confirmationText});if(denied.statusCode!==400)throw new Error('Purge accepted without repeat confirmation');
+ const fresh=await call('GET');const purged=await call('POST',{action:'purge',confirmationToken:fresh.body.confirmationToken,confirmationText:fresh.body.confirmationText,confirmAgain:true});if(purged.statusCode!==200||!purged.body.realRecordsUnchanged)throw new Error(`Purge failed: ${JSON.stringify(purged.body)}`);
+ const remain=await db.execute(`SELECT (SELECT COUNT(*) FROM users WHERE id='admin' AND school_id='real-school') admin,(SELECT COUNT(*) FROM users WHERE id='demo-admin' AND school_id='demo-school') demo_admin,(SELECT COUNT(*) FROM users WHERE id='real-user') real_user,(SELECT COUNT(*) FROM students WHERE id='real-student') real_student,(SELECT COUNT(*) FROM students WHERE id='demo-student') demo_student`);const row=remain.rows[0];if(Number(row.admin)!==1||Number(row.demo_admin)!==1||Number(row.real_user)!==1||Number(row.real_student)!==1||Number(row.demo_student)!==0)throw new Error('REAL/ADMIN invariant failed');
+ await db.close();try{fs.rmSync(dir,{recursive:true,force:true})}catch{}console.log('PASS isolated DEMO preview, hide, explicit purge, and REAL/ADMIN preservation');
+}
+main().catch(e=>{console.error(e);process.exitCode=1});

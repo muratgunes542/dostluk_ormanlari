@@ -1,58 +1,8 @@
 import React from 'react';
-import { BookOpen, Calendar, Camera, MapPin, TreeDeciduous } from 'lucide-react';
-import { MOCK_OBSERVATIONS, MOCK_MEASUREMENTS } from '../../services/mockDataService';
+import {BookOpen,Calendar,MapPin,TreeDeciduous} from 'lucide-react';
+import {useScience} from '../../context/ScienceContext';
 
-export const NatureJournal: React.FC = () => {
-  return (
-    <div className="max-w-7xl mx-auto px-4 py-8 space-y-6">
-      <div className="border-b pb-4">
-        <h1 className="text-2xl font-black text-slate-900 flex items-center gap-2">
-          <BookOpen className="w-7 h-7 text-emerald-700" />
-          <span>📔 Dijital Doğa Defterim</span>
-        </h1>
-        <p className="text-xs text-slate-600 mt-1">
-          Gözlemlerin, fotoğrafların, ölçümlerin ve bilimsel yansımalarının kronolojik akışı.
-        </p>
-      </div>
-
-      <div className="space-y-6">
-        {MOCK_OBSERVATIONS.map((obs) => (
-          <div key={obs.id} className="nature-card p-6 border-l-4 border-l-emerald-800 space-y-4">
-            <div className="flex items-center justify-between text-xs text-slate-500 border-b pb-3">
-              <span className="flex items-center gap-1 font-bold text-slate-800">
-                <Calendar className="w-4 h-4 text-emerald-700" />
-                {new Date(obs.observed_at).toLocaleDateString('tr-TR')} - 10:00
-              </span>
-              <span className="flex items-center gap-1">
-                <MapPin className="w-4 h-4 text-emerald-700" />
-                Enlem: {obs.latitude}, Boylam: {obs.longitude}
-              </span>
-            </div>
-
-            <div className="space-y-2">
-              <div className="flex items-center gap-2 text-emerald-800 font-bold text-xs uppercase">
-                <TreeDeciduous className="w-4 h-4" />
-                <span>Gözlem Kaydı: Ağaç DO-AG-001</span>
-              </div>
-              <p className="text-sm text-slate-800 font-medium leading-relaxed">
-                {obs.observation_text}
-              </p>
-            </div>
-
-            <div className="bg-slate-50 p-4 rounded-xl border space-y-2">
-              <span className="text-xs font-bold text-slate-700 block">Bu Gözleme Ait Saha Ölçümleri:</span>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                {MOCK_MEASUREMENTS.map((m) => (
-                  <div key={m.id} className="bg-white p-2.5 rounded-lg border text-center">
-                    <span className="text-[10px] text-slate-500 block uppercase font-medium">{m.variable_name}</span>
-                    <span className="text-sm font-black text-emerald-800">{m.value} {m.unit}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
+export const NatureJournal:React.FC=()=>{
+ const {observations,measurements,isSyncing,syncError}=useScience();
+ return <main className="mx-auto max-w-7xl space-y-6 px-4 py-8"><header className="border-b pb-4"><h1 className="flex items-center gap-2 text-2xl font-black"><BookOpen className="text-emerald-700"/>Dijital doğa defterim</h1><p className="mt-1 text-sm text-slate-600">Oturumunuza ait sunucu kayıtları. Hassas koordinatlar burada gösterilmez.</p></header>{isSyncing&&<p>Veriler yükleniyor…</p>}{syncError&&<p role="alert" className="rounded bg-amber-50 p-3 text-amber-900">{syncError}</p>}<section className="space-y-5">{observations.map(obs=><article key={obs.id} className="rounded-xl border-l-4 border-emerald-800 bg-white p-5 shadow-sm"><div className="flex items-center gap-2 border-b pb-3 text-xs text-slate-500"><Calendar className="h-4 w-4 text-emerald-700"/>{new Date(obs.observed_at).toLocaleString('tr-TR')}<MapPin className="ml-auto h-4 w-4"/>Konum gizli</div><h2 className="mt-3 flex items-center gap-2 text-sm font-bold"><TreeDeciduous className="h-4 w-4 text-emerald-700"/>Gözlem · {obs.data_status}</h2><p className="mt-2 text-sm">{obs.observation_text}</p><div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">{measurements.filter(m=>m.observation_id===obs.id).map(m=><div key={m.id} className="rounded border bg-slate-50 p-3 text-center"><span className="block text-xs text-slate-500">{m.variable_name}</span><strong>{m.value} {m.unit}</strong></div>)}</div></article>)}{!observations.length&&!isSyncing&&!syncError&&<p className="rounded-xl bg-white p-5 text-sm text-slate-600">Henüz kayıtlı gözlem yok.</p>}</section></main>;
 };

@@ -42,7 +42,7 @@ export const ResearchEvidenceChain: React.FC<ResearchEvidenceChainProps> = ({ qu
   }
 
   // Filter student evidence dynamically (Rule 1: Dynamic Active Student, NO HARDCODED NAME)
-  const studentObservations = observations.filter(o => o.student_id === 'stu-001' || currentUser.role === 'STUDENT');
+  const studentObservations = currentUser.role === 'STUDENT' ? observations : observations.filter(o => o.student_id === currentUser.id);
   const studentMeasurements = measurements;
   const studentMapPoint = mapPoints.find(mp => mp.core_id === activeQuestion?.core_id || mp.activity_id === activeQuestion?.activity_id);
 
