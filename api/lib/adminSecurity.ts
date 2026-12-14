@@ -2,16 +2,11 @@ import { randomBytes, randomUUID } from 'crypto';
 import { db } from '../../src/lib/db';
 import { getSessionUser } from '../../src/server/auth';
 import { UserProfile } from '../../src/types';
-
-function cookies(header = ''): Record<string, string> {
-  return Object.fromEntries(header.split(';').map(part => {
-    const i = part.indexOf('=');
-    return i < 0 ? ['', ''] : [part.slice(0, i).trim(), decodeURIComponent(part.slice(i + 1).trim())];
-  }).filter(([key]) => key));
-}
+import { parseCookies } from './http';
 
 export async function getManagementUser(req: any): Promise<UserProfile | null> {
-  return getSessionUser(cookies(req.headers.cookie || '')['dostluk_session']);
+  const cookies = parseCookies(req.headers?.cookie);
+  return getSessionUser(cookies['dostluk_session']);
 }
 
 export function canManageSchool(user: UserProfile, schoolId: string | null | undefined): boolean {

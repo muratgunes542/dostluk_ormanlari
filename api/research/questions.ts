@@ -1,37 +1,27 @@
 import { db } from '../../src/lib/db';
-import { getSessionUser, getVerifiedDataStatus } from '../../src/server/auth';
+import { getVerifiedDataStatus } from '../../src/server/auth';
 import { canReadStudentData, getOwnStudentId, getTeacherId, isUnprivilegedRole } from '../../src/server/dataAuthorization';
 import { beginIdempotency, completeIdempotency, abortIdempotency, IdempotencyReservation } from '../../src/server/idempotency';
 import { demoVisibilityClause } from '../../src/server/demoEnvironment';
-
-function parseCookies(cookieHeader: string): Record<string, string> {
-  const list: Record<string, string> = {};
-  if (!cookieHeader) return list;
-  cookieHeader.split(';').forEach(cookie => {
-    const parts = cookie.split('=');
-    if (parts.length === 2) {
-      list[parts[0].trim()] = decodeURIComponent(parts[1].trim());
-    }
-  });
-  return list;
-}
+import { getAuthUser } from '../lib/auth';
+import { sendJson, sendError } from '../lib/http';
+import { validateScore } from '../lib/validation';
 
 export default async function handler(req: any, res: any) {
-  const cookies = parseCookies(req.headers.cookie || '');
-  const user = await getSessionUser(cookies['dostluk_session']);
+  const user = await getAuthUser(req);
   if (!user) {
-    return res.status(401).json({ error: 'Unauthorized' });
+    return sendError(res, 401, 'Unauthorized');
   }
 
   if (req.method === 'GET') {
-    if (isUnprivilegedRole(user)) return res.status(403).json({ error: 'Role is not authorized to read questions' });
+    if (isUnprivilegedRole(user)) return sendError(res, 403, 'Role is not authorized to read questions');
     try {
       const id = req.query?.id;
       if (id) {
         const record = await db.execute({ sql: `SELECT student_id FROM questions WHERE id = ?`, args: [id] });
-        if (record.rows.length === 0) return res.status(404).json({ error: 'Question not found' });
+        if (record.rows.length === 0) return sendError(res, 404, 'Question not found');
         if (!await canReadStudentData(user, record.rows[0].student_id as string)) {
-          return res.status(403).json({ error: 'Unauthorized to read question' });
+          return sendError(res, 403, 'Unauthorized to read question');
         }
       }
       let query = `
@@ -40,11 +30,11 @@ export default async function handler(req: any, res: any) {
         JOIN project_groups pg ON s.group_id = pg.id
       `;
       const params: any[] = [];
-      const visibility=await demoVisibilityClause('q');
+      const visibility = await demoVisibilityClause('q');
 
       if (user.role === 'STUDENT') {
         const studentId = await getOwnStudentId(user);
-        if (!studentId) return res.status(403).json({ error: 'Student record not found' });
+        if (!studentId) return sendError(res, 403, 'Student record not found');
         query += ' WHERE q.student_id = ?';
         params.push(studentId);
       } else if (user.role === 'TEACHER') {
@@ -52,7 +42,7 @@ export default async function handler(req: any, res: any) {
         query += ' WHERE pg.school_id = ? AND pg.teacher_id = ?';
         params.push(user.school_id, teacherId);
       } else if (user.role !== 'ADMIN') {
-        return res.status(403).json({ error: 'Role is not authorized to read questions' });
+        return sendError(res, 403, 'Role is not authorized to read questions');
       }
       query += params.length ? ` AND ${visibility}` : ` WHERE ${visibility}`;
       if (id) {
@@ -61,20 +51,20 @@ export default async function handler(req: any, res: any) {
       }
 
       const result = await db.execute({ sql: query, args: params });
-      return res.status(200).json({ questions: result.rows });
+      return sendJson(res, 200, { questions: result.rows });
     } catch (err: any) {
-      return res.status(500).json({ error: err.message });
+      return sendError(res, 500, err.message);
     }
   }
 
   if (req.method === 'POST') {
     if (isUnprivilegedRole(user)) {
-      return res.status(403).json({ error: 'Role is not authorized to modify research data' });
+      return sendError(res, 403, 'Role is not authorized to modify research data');
     }
 
     const verifiedStatus = getVerifiedDataStatus(user);
     if (!verifiedStatus) {
-      return res.status(400).json({ error: 'Invalid or unclassified user data status' });
+      return sendError(res, 400, 'Invalid or unclassified user data status');
     }
 
     let reservation: IdempotencyReservation | null = null;
@@ -86,26 +76,26 @@ export default async function handler(req: any, res: any) {
 
       if (user.role === 'STUDENT') {
         targetStudentId = await getOwnStudentId(user);
-        if (!targetStudentId) return res.status(403).json({ error: 'Student record not found' });
+        if (!targetStudentId) return sendError(res, 403, 'Student record not found');
       } else if (user.role === 'TEACHER') {
         const targetId = studentId;
         if (!targetId || !await canReadStudentData(user, targetId)) {
-          return res.status(403).json({ error: 'Teacher unauthorized to add data for student outside their school scope' });
+          return sendError(res, 403, 'Teacher unauthorized to add data for student outside their school scope');
         }
         targetStudentId = targetId;
       } else if (user.role === 'ADMIN') {
         targetStudentId = studentId;
-        if (!targetStudentId) return res.status(400).json({ error: 'Student ID required' });
+        if (!targetStudentId) return sendError(res, 400, 'Student ID required');
       } else {
-        return res.status(403).json({ error: 'Role is not authorized to create questions' });
+        return sendError(res, 403, 'Role is not authorized to create questions');
       }
 
       const idempotency = await beginIdempotency(req, user, 'research/questions', req.body || {});
       if (idempotency.kind === 'replay') {
-        return res.status(idempotency.statusCode).json(idempotency.body);
+        return sendJson(res, idempotency.statusCode, idempotency.body);
       }
       if (idempotency.kind === 'conflict') {
-        return res.status(409).json({ error: idempotency.message });
+        return sendError(res, 409, idempotency.message);
       }
       reservation = idempotency.reservation;
 
@@ -113,11 +103,11 @@ export default async function handler(req: any, res: any) {
         const existing = await db.execute({ sql: `SELECT student_id FROM questions WHERE id = ?`, args: [id] });
         if (existing.rows.length === 0) {
           await abortIdempotency(reservation);
-          return res.status(404).json({ error: 'Question not found' });
+          return sendError(res, 404, 'Question not found');
         }
         if (!await canReadStudentData(user, existing.rows[0].student_id as string) || targetStudentId !== existing.rows[0].student_id) {
           await abortIdempotency(reservation);
-          return res.status(403).json({ error: 'Unauthorized to modify this question' });
+          return sendError(res, 403, 'Unauthorized to modify this question');
         }
         await db.execute({
           sql: `UPDATE questions SET student_id = ?, activity_id = ?, core_id = ?, question_text = ?, day_number = ?, data_status = ? WHERE id = ?`,
@@ -132,36 +122,36 @@ export default async function handler(req: any, res: any) {
 
       const responseBody = { success: true, id: qId, data_status: verifiedStatus };
       await completeIdempotency(reservation, 201, responseBody);
-      return res.status(201).json(responseBody);
+      return sendJson(res, 201, responseBody);
     } catch (err: any) {
       await abortIdempotency(reservation);
-      return res.status(500).json({ error: err.message });
+      return sendError(res, 500, err.message);
     }
   }
 
   if (req.method === 'PUT') {
-    if (user.role !== 'ADMIN' && user.role !== 'TEACHER') return res.status(403).json({ error: 'Only a teacher can review a question' });
+    if (user.role !== 'ADMIN' && user.role !== 'TEACHER') return sendError(res, 403, 'Only a teacher can review a question');
     const { id, score, feedback, status, transferredToNextResearch } = req.body || {};
-    if (!id || !['APPROVED','REJECTED','NEEDS_REVISION','TRANSFERRED'].includes(status)) return res.status(400).json({ error: 'Question ID and a valid review status are required' });
-    const rubricScore=Number(score);
-    if (!Number.isInteger(rubricScore) || rubricScore<1 || rubricScore>4) return res.status(400).json({ error: 'Score must be an integer from 1 to 4' });
-    const question=await db.execute({sql:`SELECT student_id FROM questions WHERE id=?`,args:[id]});
-    if(!question.rows[0])return res.status(404).json({error:'Question not found'});
-    if(!await canReadStudentData(user,question.rows[0].student_id as string))return res.status(403).json({error:'Question is outside your assigned groups'});
-    await db.execute({sql:`UPDATE questions SET teacher_score=?,teacher_feedback=?,status=?,transferred_to_next_research=? WHERE id=?`,args:[rubricScore,feedback||null,status,Number(Boolean(transferredToNextResearch)),id]});
-    return res.status(200).json({success:true});
+    if (!id || !['APPROVED','REJECTED','NEEDS_REVISION','TRANSFERRED'].includes(status)) return sendError(res, 400, 'Question ID and a valid review status are required');
+    const rubricScore = validateScore(score);
+    if (rubricScore === null) return sendError(res, 400, 'Score must be an integer from 1 to 4');
+    const question = await db.execute({ sql: `SELECT student_id FROM questions WHERE id=?`, args: [id] });
+    if (!question.rows[0]) return sendError(res, 404, 'Question not found');
+    if (!await canReadStudentData(user, question.rows[0].student_id as string)) return sendError(res, 403, 'Question is outside your assigned groups');
+    await db.execute({ sql: `UPDATE questions SET teacher_score=?,teacher_feedback=?,status=?,transferred_to_next_research=? WHERE id=?`, args: [rubricScore, feedback || null, status, Number(Boolean(transferredToNextResearch)), id] });
+    return sendJson(res, 200, { success: true });
   }
 
   if (req.method === 'DELETE') {
-    if (isUnprivilegedRole(user) || user.role === 'DEMO_VIEWER') return res.status(403).json({ error: 'Role is not authorized to delete questions' });
+    if (isUnprivilegedRole(user) || user.role === 'DEMO_VIEWER') return sendError(res, 403, 'Role is not authorized to delete questions');
     const id = req.body?.id || req.query?.id;
-    if (!id) return res.status(400).json({ error: 'Question ID required' });
+    if (!id) return sendError(res, 400, 'Question ID required');
     const record = await db.execute({ sql: `SELECT student_id FROM questions WHERE id = ?`, args: [id] });
-    if (record.rows.length === 0) return res.status(404).json({ error: 'Question not found' });
-    if (!await canReadStudentData(user, record.rows[0].student_id as string)) return res.status(403).json({ error: 'Unauthorized to delete question' });
+    if (record.rows.length === 0) return sendError(res, 404, 'Question not found');
+    if (!await canReadStudentData(user, record.rows[0].student_id as string)) return sendError(res, 403, 'Unauthorized to delete question');
     await db.execute({ sql: `DELETE FROM questions WHERE id = ?`, args: [id] });
-    return res.status(200).json({ success: true });
+    return sendJson(res, 200, { success: true });
   }
 
-  return res.status(405).json({ error: 'Method not allowed' });
+  return sendError(res, 405, 'Method not allowed');
 }

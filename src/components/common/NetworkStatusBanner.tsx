@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { WifiOff, Info } from 'lucide-react';
+import { WifiOff } from 'lucide-react';
 
 export const NetworkStatusBanner: React.FC = () => {
   const [isOnline, setIsOnline] = useState<boolean>(navigator.onLine);

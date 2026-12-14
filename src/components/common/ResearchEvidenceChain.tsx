@@ -8,10 +8,8 @@ import {
   MapPin,
   MessageSquare,
   ArrowRight,
-  Clock,
   FlaskConical,
-  TreeDeciduous,
-  AlertCircle
+  TreeDeciduous
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useScience } from '../../context/ScienceContext';

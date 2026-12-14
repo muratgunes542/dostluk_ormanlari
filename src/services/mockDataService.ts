@@ -1,7 +1,6 @@
 import {
   School,
   UserProfile,
-  ProjectGroup,
   Student,
   Core,
   LearningDimension,

@@ -12,7 +12,7 @@ export interface ScaffoldingAnalysis {
 export function analyzeQuestionForScaffolding(
   questionText: string,
   gradeLevel: GradeLevel = '5-6',
-  coreName: string = 'Benim Ağacım'
+  _coreName: string = 'Benim Ağacım'
 ): ScaffoldingAnalysis {
   const text = questionText.trim().toLowerCase();
 

@@ -1,6 +1,29 @@
 import { db } from '../../src/lib/db';
-import { getSessionUser } from '../../src/server/auth';
+import { getAuthUser } from '../lib/auth';
+import { sendJson, sendError } from '../lib/http';
 import { anonymizeSchools, generateRecordsCSV, AnonymizedResearchRecord, sanitizeFreeText } from '../../src/services/exportService';
+
+const eligibleRealStudents = `
+  SELECT st.id
+  FROM students st
+  JOIN project_groups pg ON pg.id = st.group_id
+  JOIN schools s ON s.id = pg.school_id
+  WHERE st.data_status = 'REAL'
+    AND pg.data_status = 'REAL'
+    AND s.data_status = 'REAL'
+`;
+
+function escapeCsvFormulaValues(record: AnonymizedResearchRecord): AnonymizedResearchRecord {
+  const safeRecord = { ...record };
+  for (const [key, value] of Object.entries(safeRecord)) {
+    const firstCharacterCode = typeof value === 'string' ? value.charCodeAt(0) : -1;
+    const startsWithControl = firstCharacterCode >= 0 && (firstCharacterCode <= 0x1f || firstCharacterCode === 0x7f);
+    if (typeof value === 'string' && (startsWithControl || /^\s*[=+\-@]/.test(value))) {
+      (safeRecord as any)[key] = `'${value}`;
+    }
+  }
+  return safeRecord;
+}
 
 async function getPersistentParticipantCodeDB(dbClient: any, studentId: string): Promise<string> {
   const res = await dbClient.execute({
@@ -26,46 +49,33 @@ async function getPersistentParticipantCodeDB(dbClient: any, studentId: string):
   }
 }
 
-function parseCookies(cookieHeader: string): Record<string, string> {
-  const list: Record<string, string> = {};
-  if (!cookieHeader) return list;
-  cookieHeader.split(';').forEach(cookie => {
-    const parts = cookie.split('=');
-    if (parts.length === 2) {
-      list[parts[0].trim()] = decodeURIComponent(parts[1].trim());
-    }
-  });
-  return list;
-}
-
 export default async function handler(req: any, res: any) {
-  const cookies = parseCookies(req.headers.cookie || '');
-  const user = await getSessionUser(cookies['dostluk_session']);
+  const user = await getAuthUser(req);
 
   if (!user) {
-    return res.status(401).json({ error: 'Unauthorized: Valid session required for data export' });
+    return sendError(res, 401, 'Unauthorized: Valid session required for data export');
   }
 
   if (user.role !== 'ADMIN') {
-    return res.status(403).json({ error: 'Forbidden: Admin access required for data export' });
+    return sendError(res, 403, 'Forbidden: Admin access required for data export');
   }
 
   if (req.method !== 'GET') {
-    return res.status(405).json({ error: 'Method not allowed' });
+    return sendError(res, 405, 'Method not allowed');
   }
 
   try {
     const [qRes, obsRes, measRes, refRes, ioRes, rubRes, mpRes, schRes, stuRes, grpRes] = await Promise.all([
-      db.execute("SELECT * FROM questions WHERE data_status = 'REAL'"),
-      db.execute("SELECT * FROM observations WHERE data_status = 'REAL'"),
-      db.execute("SELECT * FROM measurements WHERE data_status = 'REAL'"),
-      db.execute("SELECT * FROM reflections WHERE data_status = 'REAL'"),
-      db.execute("SELECT * FROM instructor_observations WHERE data_status = 'REAL'"),
-      db.execute("SELECT * FROM rubric_scores WHERE data_status = 'REAL'"),
-      db.execute("SELECT * FROM map_points WHERE data_status = 'REAL'"),
-      db.execute('SELECT * FROM schools'),
-      db.execute('SELECT * FROM students'),
-      db.execute('SELECT * FROM project_groups')
+      db.execute({ sql: `SELECT q.* FROM questions q WHERE q.data_status = 'REAL' AND q.student_id IN (${eligibleRealStudents})` }),
+      db.execute({ sql: `SELECT o.* FROM observations o WHERE o.data_status = 'REAL' AND o.student_id IN (${eligibleRealStudents})` }),
+      db.execute({ sql: `SELECT m.* FROM measurements m JOIN observations o ON o.id = m.observation_id WHERE m.data_status = 'REAL' AND o.data_status = 'REAL' AND o.student_id IN (${eligibleRealStudents})` }),
+      db.execute({ sql: `SELECT r.* FROM reflections r WHERE r.data_status = 'REAL' AND r.student_id IN (${eligibleRealStudents})` }),
+      db.execute({ sql: `SELECT io.* FROM instructor_observations io WHERE io.data_status = 'REAL' AND io.student_id IN (${eligibleRealStudents})` }),
+      db.execute({ sql: `SELECT r.* FROM rubric_scores r WHERE r.data_status = 'REAL' AND r.student_id IN (${eligibleRealStudents})` }),
+      db.execute("SELECT mp.* FROM map_points mp WHERE mp.data_status = 'REAL' AND mp.school_id IN (SELECT id FROM schools WHERE data_status = 'REAL')"),
+      db.execute("SELECT * FROM schools WHERE data_status = 'REAL'"),
+      db.execute({ sql: `SELECT st.* FROM students st WHERE st.id IN (${eligibleRealStudents})` }),
+      db.execute("SELECT pg.* FROM project_groups pg JOIN schools s ON s.id = pg.school_id WHERE pg.data_status = 'REAL' AND s.data_status = 'REAL'")
     ]);
 
     const questions = qRes.rows;
@@ -177,7 +187,7 @@ export default async function handler(req: any, res: any) {
       }
     });
 
-    const csvContent = generateRecordsCSV(records);
+    const csvContent = generateRecordsCSV(records.map(escapeCsvFormulaValues));
 
     const stats = {
       total_records: records.length,
@@ -197,12 +207,12 @@ export default async function handler(req: any, res: any) {
       }
     };
 
-    return res.status(200).json({
+    return sendJson(res, 200, {
       success: true,
       stats,
       csv: csvContent
     });
   } catch (err: any) {
-    return res.status(500).json({ error: err.message });
+    return sendError(res, 500, err.message);
   }
 }

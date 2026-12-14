@@ -14,7 +14,7 @@ export const AiResearchAssistant: React.FC<AiResearchAssistantProps> = ({
   questionText,
   gradeLevel = '5-6',
   coreName = 'Benim Ağacım',
-  onApplySelfThought
+  onApplySelfThought: _onApplySelfThought
 }) => {
   if (!questionText || questionText.trim().length < 5) {
     return (

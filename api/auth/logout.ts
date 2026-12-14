@@ -1,16 +1,5 @@
 import { destroySession, getSessionCookieOptions } from '../../src/server/auth';
-
-function parseCookies(cookieHeader: string): Record<string, string> {
-  const list: Record<string, string> = {};
-  if (!cookieHeader) return list;
-  cookieHeader.split(';').forEach(cookie => {
-    const parts = cookie.split('=');
-    if (parts.length === 2) {
-      list[parts[0].trim()] = decodeURIComponent(parts[1].trim());
-    }
-  });
-  return list;
-}
+import { parseCookies } from '../lib/http';
 
 export default async function handler(req: any, res: any) {
   if (req.method !== 'POST') {

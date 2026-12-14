@@ -1,5 +1,5 @@
 import React from 'react';
-import { X, CheckCircle2, AlertTriangle, ShieldCheck, Database, Compass, WifiOff, Award } from 'lucide-react';
+import { X, CheckCircle2, ShieldCheck, Database, Compass } from 'lucide-react';
 
 interface PilotChecklistModalProps {
   isOpen: boolean;

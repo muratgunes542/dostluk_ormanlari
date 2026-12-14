@@ -4,7 +4,7 @@ import {spawnSync} from 'child_process';
 
 const root=process.cwd();const scratch=fs.mkdtempSync(path.join(root,'.test-output-'));
 const absolute=path.resolve(scratch);if(!absolute.startsWith(path.resolve(root)+path.sep))throw new Error('Refusing to remove test output outside project');
-const tests=['testApi','testLoginApi','testLegacySchemaLogin','testSeedAdminRequiresPassword','testExportSecurity','testPhase91Api','testPhase93DataStatus','testPhase94Session','testPhase95Idempotency','testPhase97RubricSecurity','testPhase98IntegratedSecurity','testDb','testMigrationBackfill','testPhase101Management','testDemoCleanup','testDemoSeed','testDemoVisibility'];
+const tests=['testApi','testLoginApi','testLegacySchemaLogin','testSeedAdminRequiresPassword','testExportSecurity','testPhase91Api','testPhase93DataStatus','testPhase94Session','testPhase95Idempotency','testPhase97RubricSecurity','testPhase98IntegratedSecurity','testPhase8SecurityCompletion','testDb','testMigrationBackfill','testPhase101Management','testDemoCleanup','testDemoSeed','testDemoVisibility'];
 const runner=path.join(root,'node_modules','tsx','dist','cli.mjs');let failed=0;
 for(const [index,test] of tests.entries()){
   console.log(`\n=== ${test} ===`);

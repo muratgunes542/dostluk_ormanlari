@@ -97,5 +97,26 @@ export default defineConfig({
     react(),
     tailwindcss(),
     apiDevPlugin()
-  ]
+  ],
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules')) {
+            if (id.includes('leaflet') || id.includes('react-leaflet')) {
+              return 'vendor-leaflet';
+            }
+            if (id.includes('recharts')) {
+              return 'vendor-recharts';
+            }
+            if (id.includes('react') || id.includes('react-dom') || id.includes('react-router-dom')) {
+              return 'vendor-react';
+            }
+            return 'vendor-misc';
+          }
+        }
+      }
+    },
+    chunkSizeWarningLimit: 600
+  }
 });

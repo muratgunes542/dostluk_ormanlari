@@ -1,16 +1,4 @@
-import { getSessionUser } from '../../src/server/auth';
-
-function parseCookies(cookieHeader: string): Record<string, string> {
-  const list: Record<string, string> = {};
-  if (!cookieHeader) return list;
-  cookieHeader.split(';').forEach(cookie => {
-    const parts = cookie.split('=');
-    if (parts.length === 2) {
-      list[parts[0].trim()] = decodeURIComponent(parts[1].trim());
-    }
-  });
-  return list;
-}
+import { getAuthUser } from '../lib/auth';
 
 export default async function handler(req: any, res: any) {
   if (req.method !== 'GET') {
@@ -18,14 +6,7 @@ export default async function handler(req: any, res: any) {
   }
 
   try {
-    const cookies = parseCookies(req.headers.cookie || '');
-    const sessionId = cookies['dostluk_session'];
-
-    if (!sessionId) {
-      return res.status(401).json({ authenticated: false, user: null });
-    }
-
-    const user = await getSessionUser(sessionId);
+    const user = await getAuthUser(req);
     if (!user) {
       return res.status(401).json({ authenticated: false, user: null });
     }

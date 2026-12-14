@@ -1,6 +1,6 @@
 import React from 'react';
 import { ResearchEvidenceChain } from '../../components/common/ResearchEvidenceChain';
-import { Compass, BookOpen } from 'lucide-react';
+import { BookOpen } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
 export const StudentResearchHistoryPage: React.FC = () => {

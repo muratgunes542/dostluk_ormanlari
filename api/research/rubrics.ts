@@ -1,30 +1,20 @@
 import { db } from '../../src/lib/db';
-import { getSessionUser, getVerifiedDataStatus } from '../../src/server/auth';
+import { getVerifiedDataStatus } from '../../src/server/auth';
 import { demoVisibilityClause } from '../../src/server/demoEnvironment';
-
-function parseCookies(cookieHeader: string): Record<string, string> {
-  const list: Record<string, string> = {};
-  if (!cookieHeader) return list;
-  cookieHeader.split(';').forEach(cookie => {
-    const parts = cookie.split('=');
-    if (parts.length === 2) {
-      list[parts[0].trim()] = decodeURIComponent(parts[1].trim());
-    }
-  });
-  return list;
-}
+import { getAuthUser } from '../lib/auth';
+import { sendJson, sendError } from '../lib/http';
+import { validateScore } from '../lib/validation';
 
 export default async function handler(req: any, res: any) {
-  const cookies = parseCookies(req.headers.cookie || '');
-  const user = await getSessionUser(cookies['dostluk_session']);
+  const user = await getAuthUser(req);
   if (!user) {
-    return res.status(401).json({ error: 'Unauthorized' });
+    return sendError(res, 401, 'Unauthorized');
   }
 
   if (req.method === 'GET') {
     try {
       if (user.role === 'SCHOOL_ADMIN') {
-        return res.status(403).json({ error: 'School administrator rubric access is not enabled' });
+        return sendError(res, 403, 'School administrator rubric access is not enabled');
       }
       let query = `
         SELECT r.* FROM rubric_scores r
@@ -42,37 +32,37 @@ export default async function handler(req: any, res: any) {
       } else if (user.role === 'DEMO_VIEWER') {
         query += " WHERE r.data_status = 'DEMO'";
       } else if (user.role !== 'ADMIN') {
-        return res.status(403).json({ error: 'Unauthorized to read rubric scores' });
+        return sendError(res, 403, 'Unauthorized to read rubric scores');
       }
       query += query.includes(' WHERE ') ? ` AND ${await demoVisibilityClause('r')}` : ` WHERE ${await demoVisibilityClause('r')}`;
 
       const result = await db.execute({ sql: query, args: params });
-      return res.status(200).json({ rubricScores: result.rows });
+      return sendJson(res, 200, { rubricScores: result.rows });
     } catch (err: any) {
-      return res.status(500).json({ error: err.message });
+      return sendError(res, 500, err.message);
     }
   }
 
   if (req.method === 'POST') {
     if (user.role !== 'ADMIN' && user.role !== 'TEACHER') {
-      return res.status(403).json({ error: 'Unauthorized to save rubric scores' });
+      return sendError(res, 403, 'Unauthorized to save rubric scores');
     }
 
     const verifiedStatus = getVerifiedDataStatus(user);
     if (!verifiedStatus) {
-      return res.status(400).json({ error: 'Invalid or unclassified user data status' });
+      return sendError(res, 400, 'Invalid or unclassified user data status');
     }
 
     try {
       const { id, studentId, activityId, dimensionId, score, feedback } = req.body || {};
 
-      const numScore = Number(score);
-      if (isNaN(numScore) || !Number.isInteger(numScore) || numScore < 1 || numScore > 4) {
-        return res.status(400).json({ error: 'Invalid score. Must be an integer between 1 and 4.' });
+      const numScore = validateScore(score);
+      if (numScore === null) {
+        return sendError(res, 400, 'Invalid score. Must be an integer between 1 and 4.');
       }
 
       if (!studentId || !dimensionId || !activityId) {
-        return res.status(400).json({ error: 'studentId, activityId, and dimensionId are required.' });
+        return sendError(res, 400, 'studentId, activityId, and dimensionId are required.');
       }
 
       const rubId = id || `rub-${Date.now()}`;
@@ -84,7 +74,7 @@ export default async function handler(req: any, res: any) {
           args: [targetId, user.id]
         });
         if (stuCheck.rows.length === 0) {
-          return res.status(403).json({ error: 'Teacher unauthorized to add rubric for student outside their school scope' });
+          return sendError(res, 403, 'Teacher unauthorized to add rubric for student outside their school scope');
         }
       }
 
@@ -93,20 +83,20 @@ export default async function handler(req: any, res: any) {
         args: [rubId, targetId, activityId, dimensionId, numScore, user.id, feedback || null, verifiedStatus]
       });
 
-      return res.status(201).json({ success: true, id: rubId, data_status: verifiedStatus });
+      return sendJson(res, 201, { success: true, id: rubId, data_status: verifiedStatus });
     } catch (err: any) {
-      return res.status(500).json({ error: err.message });
+      return sendError(res, 500, err.message);
     }
   }
 
   if (req.method === 'PUT' || req.method === 'DELETE') {
     if (user.role !== 'ADMIN' && user.role !== 'TEACHER') {
-      return res.status(403).json({ error: 'Unauthorized to modify rubric scores' });
+      return sendError(res, 403, 'Unauthorized to modify rubric scores');
     }
 
     try {
       const { id, score, feedback } = req.body || req.query || {};
-      if (!id) return res.status(400).json({ error: 'Rubric ID required' });
+      if (!id) return sendError(res, 400, 'Rubric ID required');
 
       if (user.role === 'TEACHER') {
         const checkRubric = await db.execute({
@@ -120,7 +110,7 @@ export default async function handler(req: any, res: any) {
           args: [id, user.id]
         });
         if (checkRubric.rows.length === 0) {
-          return res.status(403).json({ error: 'Teacher unauthorized to modify rubric score outside their school scope' });
+          return sendError(res, 403, 'Teacher unauthorized to modify rubric score outside their school scope');
         }
       }
 
@@ -129,12 +119,12 @@ export default async function handler(req: any, res: any) {
           sql: `DELETE FROM rubric_scores WHERE id = ?`,
           args: [id]
         });
-        return res.status(200).json({ success: true });
+        return sendJson(res, 200, { success: true });
       }
 
-      const numScore = Number(score);
-      if (isNaN(numScore) || !Number.isInteger(numScore) || numScore < 1 || numScore > 4) {
-        return res.status(400).json({ error: 'Invalid score. Must be integer between 1 and 4.' });
+      const numScore = validateScore(score);
+      if (numScore === null) {
+        return sendError(res, 400, 'Invalid score. Must be integer between 1 and 4.');
       }
 
       await db.execute({
@@ -142,11 +132,11 @@ export default async function handler(req: any, res: any) {
         args: [numScore, feedback || null, id]
       });
 
-      return res.status(200).json({ success: true });
+      return sendJson(res, 200, { success: true });
     } catch (err: any) {
-      return res.status(500).json({ error: err.message });
+      return sendError(res, 500, err.message);
     }
   }
 
-  return res.status(405).json({ error: 'Method not allowed' });
+  return sendError(res, 405, 'Method not allowed');
 }
