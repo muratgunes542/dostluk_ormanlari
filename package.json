@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build",
+    "build": "tsc && vite build && esbuild src/server/api-handler.ts --bundle --packages=external --platform=node --target=node20 --format=esm --outfile=api/index.js",
     "lint": "oxlint",
     "preview": "vite preview",
     "db:migrate": "tsx src/server/migrate.ts",

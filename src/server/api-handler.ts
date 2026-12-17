@@ -1,4 +1,4 @@
-type VercelRequest = {
+﻿type VercelRequest = {
   url?: string;
   method?: string;
   headers: Record<string, string | string[] | undefined>;
@@ -11,47 +11,47 @@ type VercelResponse = {
   json(body: unknown): VercelResponse;
 };
 
-// Eski dosyaların hiç değişmeden import edilmesi:
-import health from '../server-routes/health';
-import demoStatus from '../server-routes/demo-status';
+// Eski dosyalarÄ±n hiÃ§ deÄŸiÅŸmeden import edilmesi:
+import health from '../../server-routes/health';
+import demoStatus from '../../server-routes/demo-status';
 
 // auth
-import authLogin from '../server-routes/auth/login';
-import authLogout from '../server-routes/auth/logout';
-import authMe from '../server-routes/auth/me';
-import authSession from '../server-routes/auth/session';
+import authLogin from '../../server-routes/auth/login';
+import authLogout from '../../server-routes/auth/logout';
+import authMe from '../../server-routes/auth/me';
+import authSession from '../../server-routes/auth/session';
 
 // activities
-import activitiesCatalog from '../server-routes/activities/catalog';
-import activitiesPlans from '../server-routes/activities/plans';
+import activitiesCatalog from '../../server-routes/activities/catalog';
+import activitiesPlans from '../../server-routes/activities/plans';
 
 // admin
-import adminActivities from '../server-routes/admin/activities';
-import adminDemoAudit from '../server-routes/admin/demo-audit';
-import adminDemoData from '../server-routes/admin/demo-data';
-import adminDemoSeed from '../server-routes/admin/demo-seed';
-import adminExportData from '../server-routes/admin/export-data';
-import adminExport from '../server-routes/admin/export';
-import adminGroups from '../server-routes/admin/groups';
-import adminSchools from '../server-routes/admin/schools';
-import adminUsers from '../server-routes/admin/users';
+import adminActivities from '../../server-routes/admin/activities';
+import adminDemoAudit from '../../server-routes/admin/demo-audit';
+import adminDemoData from '../../server-routes/admin/demo-data';
+import adminDemoSeed from '../../server-routes/admin/demo-seed';
+import adminExportData from '../../server-routes/admin/export-data';
+import adminExport from '../../server-routes/admin/export';
+import adminGroups from '../../server-routes/admin/groups';
+import adminSchools from '../../server-routes/admin/schools';
+import adminUsers from '../../server-routes/admin/users';
 
 // research
-import researchContext from '../server-routes/research/context';
-import researchDimensions from '../server-routes/research/dimensions';
-import researchInstructorObservations from '../server-routes/research/instructor-observations';
-import researchMapPoints from '../server-routes/research/map-points';
-import researchMeasurements from '../server-routes/research/measurements';
-import researchObservations from '../server-routes/research/observations';
-import researchParticipants from '../server-routes/research/participants';
-import researchPredictions from '../server-routes/research/predictions';
-import researchQuestions from '../server-routes/research/questions';
-import researchReflections from '../server-routes/research/reflections';
-import researchRubrics from '../server-routes/research/rubrics';
+import researchContext from '../../server-routes/research/context';
+import researchDimensions from '../../server-routes/research/dimensions';
+import researchInstructorObservations from '../../server-routes/research/instructor-observations';
+import researchMapPoints from '../../server-routes/research/map-points';
+import researchMeasurements from '../../server-routes/research/measurements';
+import researchObservations from '../../server-routes/research/observations';
+import researchParticipants from '../../server-routes/research/participants';
+import researchPredictions from '../../server-routes/research/predictions';
+import researchQuestions from '../../server-routes/research/questions';
+import researchReflections from '../../server-routes/research/reflections';
+import researchRubrics from '../../server-routes/research/rubrics';
 
 // teacher
-import teacherGroups from '../server-routes/teacher/groups';
-import teacherStudents from '../server-routes/teacher/students';
+import teacherGroups from '../../server-routes/teacher/groups';
+import teacherStudents from '../../server-routes/teacher/students';
 
 type Handler = (req: any, res: any) => Promise<any> | any;
 
