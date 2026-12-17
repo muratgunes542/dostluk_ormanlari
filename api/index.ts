@@ -99,7 +99,7 @@ function normalizePath(req: VercelRequest): string {
   const routedPath = req.query?.__route;
   if (typeof routedPath === 'string' && routedPath.trim()) {
     const cleanedRoute = routedPath.replace(/^\/+/, '').replace(/\/+$/, '');
-    return cleanedRoute ? \`/\${cleanedRoute}\` : '/';
+    return cleanedRoute ? '/' + cleanedRoute : '/';
   }
 
   const rawUrl = req.url || '/';
