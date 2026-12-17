@@ -7,7 +7,7 @@ process.env.TURSO_DATABASE_URL=pathToFileURL(path.join(testDir,'legacy.db')).hre
 process.env.NODE_ENV='test';
 
 async function main(){
- const [{db},{hashPassword,getSessionUser},{default:loginApi}]=await Promise.all([import('../lib/db'),import('./auth'),import('../../api/auth/login')]);
+ const [{db},{hashPassword,getSessionUser},{default:loginApi}]=await Promise.all([import('../lib/db'),import('./auth'),import('../../server-routes/auth/login')]);
  try{
   await db.execute(`CREATE TABLE users(id TEXT PRIMARY KEY,name TEXT,email TEXT UNIQUE,password_hash TEXT,role TEXT,school_id TEXT,grade_level TEXT,data_status TEXT,created_at TEXT,updated_at TEXT)`);
   await db.execute(`CREATE TABLE sessions(id TEXT PRIMARY KEY,user_id TEXT,token_hash TEXT UNIQUE,expires_at TEXT,created_at TEXT DEFAULT CURRENT_TIMESTAMP)`);
