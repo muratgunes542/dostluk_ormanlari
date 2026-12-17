@@ -7,7 +7,7 @@ process.env.NODE_ENV='test';
 
 async function main(){
  const [{db},{runMigrations},{seedDatabaseUsers},{createSession},{default:usersApi},{default:schoolsApi},{default:groupsApi},{default:activitiesApi},{default:plansApi},{default:exportDataApi},{default:loginApi}]=await Promise.all([
-  import('../lib/db'),import('./migrate'),import('./seedUsers'),import('./auth'),import('../../api/admin/users'),import('../../api/admin/schools'),import('../../api/admin/groups'),import('../../api/admin/activities'),import('../../api/activities/plans'),import('../../api/admin/export-data'),import('../../api/auth/login')
+  import('../lib/db'),import('./migrate'),import('./seedUsers'),import('./auth'),import('../../server-routes/admin/users'),import('../../server-routes/admin/schools'),import('../../server-routes/admin/groups'),import('../../server-routes/admin/activities'),import('../../server-routes/activities/plans'),import('../../server-routes/admin/export-data'),import('../../server-routes/auth/login')
  ]);
  await runMigrations();await seedDatabaseUsers();
  const adminId='usr-admin-001';
