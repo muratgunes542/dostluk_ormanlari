@@ -1,4 +1,15 @@
-import type { VercelRequest, VercelResponse } from '@vercel/node';
+type VercelRequest = {
+  url?: string;
+  method?: string;
+  headers: Record<string, string | string[] | undefined>;
+  query?: Record<string, string | string[] | undefined>;
+  body?: unknown;
+};
+
+type VercelResponse = {
+  status(code: number): VercelResponse;
+  json(body: unknown): VercelResponse;
+};
 
 // Eski dosyaların hiç değişmeden import edilmesi:
 import health from '../server-routes/health';
@@ -83,9 +94,17 @@ const routes: Record<string, Handler> = {
 };
 
 function normalizePath(req: VercelRequest): string {
+  // vercel.json rewrites /api/<route> to /api?__route=<route>.
+  // Prefer the explicit route parameter because req.url then points at /api.
+  const routedPath = req.query?.__route;
+  if (typeof routedPath === 'string' && routedPath.trim()) {
+    const cleanedRoute = routedPath.replace(/^\\/+/, '').replace(/\\/+$/, '');
+    return cleanedRoute ? `/${cleanedRoute}` : '/';
+  }
+
   const rawUrl = req.url || '/';
   const pathname = rawUrl.split('?')[0] || '/';
-  const cleaned = pathname.replace(/^\/api\/?/, '/').replace(/\/+$/, '');
+  const cleaned = pathname.replace(/^\\/api\\/?/, '/').replace(/\\/+$/, '');
   return cleaned === '' ? '/' : cleaned;
 }
 
