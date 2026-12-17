@@ -1,7 +1,7 @@
 import { runMigrations } from './migrate';
 import { seedDatabaseUsers } from './seedUsers';
-import loginHandler from '../../api/auth/login';
-import sessionHandler from '../../api/auth/session';
+import loginHandler from '../../server-routes/auth/login';
+import sessionHandler from '../../server-routes/auth/session';
 
 async function testAdminLoginFlow() {
   console.log('--- TESTING REAL ADMIN LOGIN API & SESSION ---');

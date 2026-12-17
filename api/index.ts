@@ -42,9 +42,9 @@ import researchRubrics from '../server-routes/research/rubrics';
 import teacherGroups from '../server-routes/teacher/groups';
 import teacherStudents from '../server-routes/teacher/students';
 
-type RouteHandler = (req: VercelRequest, res: VercelResponse) => Promise<unknown> | unknown;
+type Handler = (req: any, res: any) => Promise<any> | any;
 
-const routes: Record<string, RouteHandler> = {
+const routes: Record<string, Handler> = {
   '/health': health,
   '/demo-status': demoStatus,
 
@@ -82,26 +82,20 @@ const routes: Record<string, RouteHandler> = {
   '/teacher/students': teacherStudents,
 };
 
-function normalizeApiPath(req: VercelRequest): string {
+function normalizePath(req: VercelRequest): string {
   const rawUrl = req.url || '/';
   const pathname = rawUrl.split('?')[0] || '/';
-  // Hem /api/auth/login hem de rewrite sonrası gelen yolu temizler
   const cleaned = pathname.replace(/^\/api\/?/, '/').replace(/\/+$/, '');
   return cleaned === '' ? '/' : cleaned;
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  const path = normalizeApiPath(req);
-  const routeHandler = routes[path];
+  const path = normalizePath(req);
+  const target = routes[path];
 
-  if (!routeHandler) {
+  if (!target) {
     return res.status(404).json({ error: 'API route not found', path });
   }
 
-  try {
-    return await routeHandler(req, res);
-  } catch (error) {
-    console.error(`API error on ${path}:`, error);
-    return res.status(500).json({ error: 'Internal server error' });
-  }
+  return target(req, res);
 }
