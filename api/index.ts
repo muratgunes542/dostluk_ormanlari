@@ -98,13 +98,13 @@ function normalizePath(req: VercelRequest): string {
   // Prefer the explicit route parameter because req.url then points at /api.
   const routedPath = req.query?.__route;
   if (typeof routedPath === 'string' && routedPath.trim()) {
-    const cleanedRoute = routedPath.replace(/^\\/+/, '').replace(/\\/+$/, '');
-    return cleanedRoute ? `/${cleanedRoute}` : '/';
+    const cleanedRoute = routedPath.replace(/^\/+/, '').replace(/\/+$/, '');
+    return cleanedRoute ? \`/\${cleanedRoute}\` : '/';
   }
 
   const rawUrl = req.url || '/';
   const pathname = rawUrl.split('?')[0] || '/';
-  const cleaned = pathname.replace(/^\\/api\\/?/, '/').replace(/\\/+$/, '');
+  const cleaned = pathname.replace(/^\/api\/?/, '/').replace(/\/+$/, '');
   return cleaned === '' ? '/' : cleaned;
 }
 
