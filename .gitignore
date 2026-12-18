@@ -39,7 +39,3 @@ demo-preview.db
 .test-output-*
 
 .vercel
-.env*
-
-# Local Netlify folder
-.netlify

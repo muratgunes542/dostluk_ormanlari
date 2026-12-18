@@ -1,25 +1,61 @@
-# React + Vite
+# Dostluk Ormanları
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Dostluk Ormanları; doğa temelli bilimsel araştırma etkinliklerinin planlanması, uygulanması ve izlenmesi için geliştirilen web uygulamasıdır.
 
-Currently, two official plugins are available:
+## Kalıcı üretim mimarisi
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- **Frontend:** React 19, TypeScript ve Vite
+- **API:** Vercel Node.js Functions
+- **API giriş noktası:** `api/index.ts`
+- **API yönlendirmeleri:** `server-routes/`
+- **Veritabanı:** `@libsql/client` üzerinden Turso Cloud
+- **Şema değişiklikleri:** `migrations/` ve `src/server/migrate.ts`
+- **Üretim platformu:** Vercel
 
-## React Compiler
+`api/index.ts`, istekleri `server-routes/` altındaki etkin handler dosyalarına yönlendirir. Bu nedenle `server-routes/` üretim backend'inin parçasıdır; eski veya kullanılmayan bir yedek klasör değildir.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+Vercel, Vite derlemesinin `dist/` çıktısını yayınlar. `vercel.json`, `/api/*` isteklerini merkezi API giriş noktasına yönlendirir.
 
-## Expanding the Oxlint configuration
+## Geliştirme
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
-# DEMO seed safety
+Node.js ve npm kurulu bir ortamda:
 
-In development, the server defaults to `file:demo-preview.db`; the Vite startup log and `/api/health` expose only the safe database label. It never falls back to `local.db`. Run `npm run db:migrate` to apply migrations in numeric order to this isolated preview database.
+```bash
+npm ci
+npm run dev
+npm run build
+npm run lint
+npm run test:security
+```
 
-DEMO seed is opt-in and idempotent. It does not run during application startup. To run it, first apply migrations to a disposable test database, then set `ENABLE_DEMO_DATA=true`, set `TURSO_DATABASE_URL` to that database, and repeat the exact same value in `DEMO_SEED_TARGET`. The seed refuses `local.db` and backup paths. Production additionally requires `DEMO_SEED_SECURITY_APPROVAL=true` and `DEMO_SEED_PRODUCTION_CONFIRM=true`; production seeding is not part of the release workflow.
+Veritabanı migration komutunu çalıştırmadan önce `TURSO_DATABASE_URL` değerinin hedeflediğiniz veritabanını gösterdiğini mutlaka doğrulayın:
 
-`npm run db:seed-demo` runs the explicit seed command. DEMO visibility is controlled by the ADMIN DEMO page and is enforced in server read queries. Standard research exports remain REAL-only. Production purge is separately disabled unless both `ENABLE_DEMO_PURGE=true` and `DEMO_PURGE_SECURITY_APPROVAL=true` are explicitly configured; the ADMIN confirmation steps still apply.
+```bash
+npm run db:migrate
+```
 
-Migrations 004 and 005 add the visibility setting and durable, one-use purge previews. They have only been applied by the isolated test suite here; no local or production database was migrated.
+Yerel geliştirme ortamında `TURSO_DATABASE_URL` tanımlı değilse uygulama izole `demo-preview.db` dosyasını kullanır. Üretim ortamında açık veritabanı yapılandırması zorunludur.
+
+## Vercel Production ortam değişkenleri
+
+Vercel proje ayarlarında Production hedefi için gerekli değişkenler:
+
+- `TURSO_DATABASE_URL`
+- `TURSO_AUTH_TOKEN`
+- `ADMIN_PASSWORD`
+
+Bu dosyada gerçek anahtar, parola veya token tutulmaz.
+
+## Güvenlik ve doğrulama
+
+- `npm run test:security` izole güvenlik ve migration testlerini çalıştırır.
+- DEMO veri oluşturma ve temizleme işlemleri açıkça etkinleştirilmedikçe üretim akışının parçası değildir.
+- Veritabanı yedekleri ve migration geçmişi uygulama kaynak kodundan ayrı değerlendirilir; temizlik sırasında mevcut yedek veritabanları silinmez.
+
+## Mimari belgeler
+
+- [Güncel mimari ve kaynak dosya sorumlulukları](docs/architecture/README.md)
+- [Vercel dağıtım ve ortam yapılandırması](docs/deployment/README.md)
+- Önceki API refaktör ve dağıtım raporları ilgili doküman klasörlerindeki `history/` dizinlerinde arşivlenmiştir.
+
+Bu depo yalnızca **Vercel + Node.js API + Turso** üretim mimarisini hedefler. Netlify, PHP backend ve Supabase bu projenin desteklenen mimarisinde yer almaz.
