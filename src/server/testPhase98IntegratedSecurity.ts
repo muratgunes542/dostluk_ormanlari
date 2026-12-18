@@ -1,8 +1,8 @@
 import { runMigrations } from './migrate';
 import { seedDatabaseUsers } from './seedUsers';
-import rubricsHandler from '../../api/research/rubrics';
-import questionsHandler from '../../api/research/questions';
-import exportHandler from '../../api/admin/export';
+import rubricsHandler from '../../server-routes/research/rubrics';
+import questionsHandler from '../../server-routes/research/questions';
+import exportHandler from '../../server-routes/admin/export';
 import { createSession, hashPassword } from './auth';
 import { db } from '../lib/db';
 

@@ -17,13 +17,13 @@ async function main() {
     import('./migrate'),
     import('../lib/db'),
     import('./auth'),
-    import('../../api/research/questions'),
-    import('../../api/research/observations'),
-    import('../../api/research/reflections'),
-    import('../../api/research/measurements'),
-    import('../../api/research/map-points'),
-    import('../../api/research/rubrics'),
-    import('../../api/research/instructor-observations')
+    import('../../server-routes/research/questions'),
+    import('../../server-routes/research/observations'),
+    import('../../server-routes/research/reflections'),
+    import('../../server-routes/research/measurements'),
+    import('../../server-routes/research/map-points'),
+    import('../../server-routes/research/rubrics'),
+    import('../../server-routes/research/instructor-observations')
   ]);
   const { runMigrations } = migrateMod;
   const { db } = dbMod;

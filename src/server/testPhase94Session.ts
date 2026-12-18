@@ -23,9 +23,9 @@ async function main() {
   const [dbMod, authMod, exportMod, logoutMod, sessionMod] = await Promise.all([
     import('../lib/db'),
     import('./auth'),
-    import('../../api/admin/export'),
-    import('../../api/auth/logout'),
-    import('../../api/auth/session')
+    import('../../server-routes/admin/export'),
+    import('../../server-routes/auth/logout'),
+    import('../../server-routes/auth/session')
   ]);
   const { db } = dbMod;
 

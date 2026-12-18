@@ -1,6 +1,6 @@
 import { runMigrations } from './migrate';
 import { seedDatabaseUsers } from './seedUsers';
-import exportHandler from '../../api/admin/export';
+import exportHandler from '../../server-routes/admin/export';
 import { db } from '../lib/db';
 import { createSession } from './auth';
 

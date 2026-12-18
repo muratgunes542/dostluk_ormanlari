@@ -1,6 +1,6 @@
 import { runMigrations } from './migrate';
 import { seedDatabaseUsers } from './seedUsers';
-import rubricsHandler from '../../api/research/rubrics';
+import rubricsHandler from '../../server-routes/research/rubrics';
 import { createSession, hashPassword } from './auth';
 import { db } from '../lib/db';
 
