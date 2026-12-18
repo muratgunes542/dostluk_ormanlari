@@ -1,0 +1,13 @@
+{
+  "name": "dostluk-ormanlari/backend",
+  "description": "Dostluk Ormanlari PHP API using Turso libSQL",
+  "type": "project",
+  "require": {
+    "php": "^8.3",
+    "darkterminal/turso-client-http": "^3.0.1"
+  },
+  "config": {
+    "optimize-autoloader": true,
+    "sort-packages": true
+  }
+}
