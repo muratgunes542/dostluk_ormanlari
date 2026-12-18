@@ -1,0 +1,30 @@
+# Build the existing React/Vite frontend.
+FROM node:22-alpine AS frontend
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY . .
+RUN npm run build
+
+# Resolve PHP dependencies for the production image.
+FROM composer:2 AS php-dependencies
+WORKDIR /app
+COPY composer.json ./
+RUN composer install --no-dev --prefer-dist --no-interaction --no-progress --optimize-autoloader
+
+# One PHP + Nginx container serves both the API and the built SPA.
+FROM php:8.3-fpm-alpine AS production
+RUN apk add --no-cache nginx supervisor curl-dev oniguruma-dev \
+    && docker-php-ext-install curl mbstring \
+    && mkdir -p /run/nginx /var/log/supervisor /var/www/html
+
+WORKDIR /var/www/html
+COPY --from=frontend /app/dist ./dist
+COPY api ./api
+COPY backend-php ./backend-php
+COPY --from=php-dependencies /app/vendor ./vendor
+COPY docker/nginx.conf /etc/nginx/http.d/default.conf
+COPY docker/supervisord.conf /etc/supervisord.conf
+
+EXPOSE 80
+CMD ["/usr/bin/supervisord", "-c", "/etc/supervisord.conf"]
