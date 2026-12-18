@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once dirname(__DIR__) . '/backend-php/bootstrap.php';
+
 /**
  * Single PHP entry point for all /api/* requests.
  * Existing React /api/... URLs remain unchanged.
@@ -11,8 +13,14 @@ $path = preg_replace('#^/api/?#', '/', $path) ?? '/';
 $path = rtrim($path, '/') ?: '/';
 
 $routes = [
-    '/health' => __DIR__ . '/health.php',
+    '/health' => dirname(__DIR__) . '/backend-php/routes/system/health.php',
     '/db-test' => __DIR__ . '/db-test.php',
+    '/demo-status' => dirname(__DIR__) . '/backend-php/routes/system/demo-status.php',
+
+    '/auth/login' => dirname(__DIR__) . '/backend-php/routes/auth/login.php',
+    '/auth/logout' => dirname(__DIR__) . '/backend-php/routes/auth/logout.php',
+    '/auth/me' => dirname(__DIR__) . '/backend-php/routes/auth/session.php',
+    '/auth/session' => dirname(__DIR__) . '/backend-php/routes/auth/session.php',
 ];
 
 if (isset($routes[$path])) {
@@ -20,12 +28,8 @@ if (isset($routes[$path])) {
     exit;
 }
 
-header('Content-Type: application/json; charset=utf-8');
-header('Cache-Control: no-store');
-http_response_code(501);
-
-echo json_encode([
+jsonResponse(501, [
     'success' => false,
     'error' => 'Bu API uç noktası PHP aktarım planında henüz etkinleştirilmedi.',
     'path' => $path,
-], JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
+]);

@@ -14,8 +14,8 @@ RUN composer install --no-dev --prefer-dist --no-interaction --no-progress --opt
 
 # One PHP + Nginx container serves both the API and the built SPA.
 FROM php:8.3-fpm-alpine AS production
-RUN apk add --no-cache nginx supervisor curl-dev oniguruma-dev \
-    && docker-php-ext-install curl mbstring \
+RUN apk add --no-cache nginx supervisor curl-dev oniguruma-dev libsodium-dev \
+    && docker-php-ext-install curl mbstring sodium \
     && mkdir -p /run/nginx /var/log/supervisor /var/www/html
 
 WORKDIR /var/www/html
@@ -25,6 +25,8 @@ COPY backend-php ./backend-php
 COPY --from=php-dependencies /app/vendor ./vendor
 COPY docker/nginx.conf /etc/nginx/http.d/default.conf
 COPY docker/supervisord.conf /etc/supervisord.conf
+
+RUN php -r "exit(function_exists('sodium_crypto_pwhash_scryptsalsa208sha256') ? 0 : 1);"
 
 EXPOSE 80
 CMD ["/usr/bin/supervisord", "-c", "/etc/supervisord.conf"]
