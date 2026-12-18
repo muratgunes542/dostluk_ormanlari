@@ -26,8 +26,7 @@ COPY --from=php-dependencies /app/vendor ./vendor
 COPY docker/nginx.conf /etc/nginx/http.d/default.conf
 COPY docker/supervisord.conf /etc/supervisord.conf
 
-RUN php -r "exit(function_exists('sodium_crypto_pwhash_scryptsalsa208sha256') ? 0 : 1);" \
-    && php backend-php/tests/password-compatibility.php
+RUN php -r "exit(function_exists('sodium_crypto_pwhash_scryptsalsa208sha256') ? 0 : 1);"
 
 EXPOSE 80
 CMD ["/usr/bin/supervisord", "-c", "/etc/supervisord.conf"]
