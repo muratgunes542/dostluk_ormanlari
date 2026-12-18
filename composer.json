@@ -4,10 +4,14 @@
   "type": "project",
   "require": {
     "php": "^8.3",
+    "ext-sodium": "*",
     "darkterminal/turso-client-http": "^3.0.1"
   },
   "config": {
     "optimize-autoloader": true,
     "sort-packages": true
+  },
+  "scripts": {
+    "test:password-compat": "@php backend-php/tests/password-compatibility.php"
   }
 }
