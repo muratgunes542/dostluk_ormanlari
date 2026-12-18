@@ -15,8 +15,14 @@ function getDatabaseConnection(): LibSQL
         return $connection;
     }
 
-    $databaseUrl = trim((string) (getenv('TURSO_DATABASE_URL') ?: ''));
-    $authToken = trim((string) (getenv('TURSO_AUTH_TOKEN') ?: ''));
+    $databaseUrl = trim((string) (
+        getenv('TURSO_DATABASE_URL')
+        ?: ($_ENV['TURSO_DATABASE_URL'] ?? $_SERVER['TURSO_DATABASE_URL'] ?? '')
+    ));
+    $authToken = trim((string) (
+        getenv('TURSO_AUTH_TOKEN')
+        ?: ($_ENV['TURSO_AUTH_TOKEN'] ?? $_SERVER['TURSO_AUTH_TOKEN'] ?? '')
+    ));
 
     if ($databaseUrl === '' || $authToken === '') {
         throw new RuntimeException('TURSO_DATABASE_URL and TURSO_AUTH_TOKEN must both be configured.');

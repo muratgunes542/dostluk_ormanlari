@@ -28,9 +28,11 @@ function requestJson(): array
 
 function isProductionRequest(): bool
 {
-    return getenv('APP_ENV') === 'production'
+    $appEnv = getenv('APP_ENV') ?: ($_ENV['APP_ENV'] ?? '');
+    return $appEnv === 'production'
         || getenv('VERCEL') === '1'
-        || strtolower((string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https';
+        || strtolower((string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https'
+        || strtolower((string) ($_SERVER['HTTPS'] ?? '')) === 'on';
 }
 
 function sessionCookieToken(): string
@@ -40,13 +42,11 @@ function sessionCookieToken(): string
 
 function setSessionCookie(?string $token): void
 {
-    $options = [
+    setcookie('dostluk_session', $token ?? '', [
         'expires' => $token === null ? 1 : time() + 86400,
         'path' => '/',
         'secure' => isProductionRequest(),
         'httponly' => true,
         'samesite' => 'Strict',
-    ];
-
-    setcookie('dostluk_session', $token ?? '', $options);
+    ]);
 }
