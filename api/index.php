@@ -16,7 +16,6 @@ $routes = [
     '/health' => dirname(__DIR__) . '/backend-php/routes/system/health.php',
     '/db-test' => __DIR__ . '/db-test.php',
     '/demo-status' => dirname(__DIR__) . '/backend-php/routes/system/demo-status.php',
-
     '/auth/login' => dirname(__DIR__) . '/backend-php/routes/auth/login.php',
     '/auth/logout' => dirname(__DIR__) . '/backend-php/routes/auth/logout.php',
     '/auth/me' => dirname(__DIR__) . '/backend-php/routes/auth/session.php',

@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+use Darkterminal\TursoHttp\LibSQL;
+
 if (requestMethod() !== 'GET') {
     header('Allow: GET');
     jsonResponse(405, ['error' => 'Method not allowed']);
@@ -8,18 +10,16 @@ if (requestMethod() !== 'GET') {
 
 try {
     $db = getDatabaseConnection();
-    $db->query('SELECT 1')->fetchArray(\Darkterminal\TursoHttp\LibSQL::LIBSQL_ASSOC);
+    $db->query('SELECT 1')->fetchArray(LibSQL::LIBSQL_ASSOC);
 
-    $foreignKeyRows = $db->query('PRAGMA foreign_keys')->fetchArray(
-        \Darkterminal\TursoHttp\LibSQL::LIBSQL_ASSOC
-    );
+    $foreignKeyRows = $db->query('PRAGMA foreign_keys')->fetchArray(LibSQL::LIBSQL_ASSOC);
     $foreignKeysActive = (int) ($foreignKeyRows[0]['foreign_keys'] ?? 0) === 1;
 
     $tableRows = $db->query(
         "SELECT name FROM sqlite_master
          WHERE type = 'table'
            AND name IN ('users', 'schools', 'schema_migrations')"
-    )->fetchArray(\Darkterminal\TursoHttp\LibSQL::LIBSQL_ASSOC);
+    )->fetchArray(LibSQL::LIBSQL_ASSOC);
 
     $tables = array_column($tableRows, 'name');
     $hasRequiredTables = in_array('users', $tables, true)
@@ -29,7 +29,7 @@ try {
     if (in_array('schema_migrations', $tables, true)) {
         $migrationRows = $db->query(
             'SELECT version FROM schema_migrations ORDER BY applied_at DESC LIMIT 1'
-        )->fetchArray(\Darkterminal\TursoHttp\LibSQL::LIBSQL_ASSOC);
+        )->fetchArray(LibSQL::LIBSQL_ASSOC);
         $migrationVersion = (string) ($migrationRows[0]['version'] ?? 'unknown');
     }
 
