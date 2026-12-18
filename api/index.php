@@ -3,10 +3,6 @@ declare(strict_types=1);
 
 require_once dirname(__DIR__) . '/backend-php/bootstrap.php';
 
-/**
- * Single PHP entry point for all /api/* requests.
- * Existing React /api/... URLs remain unchanged.
- */
 $uri = (string) ($_SERVER['REQUEST_URI'] ?? '/api');
 $path = (string) (parse_url($uri, PHP_URL_PATH) ?: '/');
 $path = preg_replace('#^/api/?#', '/', $path) ?? '/';
@@ -23,6 +19,8 @@ $routes = [
     '/auth/session' => dirname(__DIR__) . '/backend-php/routes/auth/session.php',
 
     '/activities/catalog' => dirname(__DIR__) . '/backend-php/routes/activities/catalog.php',
+    '/activities/plans' => dirname(__DIR__) . '/backend-php/routes/activities/plans.php',
+
     '/teacher/groups' => dirname(__DIR__) . '/backend-php/routes/teacher/groups.php',
     '/teacher/students' => dirname(__DIR__) . '/backend-php/routes/teacher/students.php',
 ];
