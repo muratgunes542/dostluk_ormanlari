@@ -1,22 +1,13 @@
 {
-  "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "vite",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "functions": {
-    "api/**/*.php": {
-      "runtime": "vercel-php@0.9.0"
+    "api/index.ts": {
+      "includeFiles": "server-routes/**"
     }
   },
   "rewrites": [
-    {
-      "source": "/api/health",
-      "destination": "/api/health.php"
-    },
-    {
-      "source": "/api/db-test",
-      "destination": "/api/db-test.php"
-    },
     {
       "source": "/api/(.*)",
       "destination": "/api"
