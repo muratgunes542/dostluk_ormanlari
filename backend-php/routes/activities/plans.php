@@ -1,8 +1,6 @@
 <?php
 declare(strict_types=1);
 
-use Darkterminal\TursoHttp\LibSQL;
-
 $user = getManagementUser();
 if ($user === null) {
     jsonResponse(401, ['error' => 'Oturum gerekli.']);
@@ -66,8 +64,7 @@ try {
             $args[] = $status;
         }
 
-        $plans = $db->query(
-            'SELECT p.*, a.name AS activity_name, a.code AS activity_code,
+        $sql = 'SELECT p.*, a.name AS activity_name, a.code AS activity_code,
                     s.name AS school_name, g.name AS group_name, u.name AS teacher_name
              FROM activity_plans p
              JOIN activities a ON a.id = p.activity_id
@@ -76,9 +73,11 @@ try {
              JOIN users u ON u.id = p.teacher_user_id
              WHERE ' . implode(' AND ', $clauses) . '
              ORDER BY p.starts_at
-             LIMIT 1000',
-            $args
-        )->fetchArray(LibSQL::LIBSQL_ASSOC);
+             LIMIT 1000';
+
+        $stmt = $db->prepare($sql);
+        $stmt->execute($args);
+        $plans = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
         jsonResponse(200, ['plans' => $plans]);
     }
@@ -107,8 +106,10 @@ try {
             jsonResponse(403, ['error' => 'Başka okul için plan oluşturulamaz.']);
         }
 
-        $schoolRows = $db->query('SELECT is_active FROM schools WHERE id = ?', [$schoolId])
-            ->fetchArray(LibSQL::LIBSQL_ASSOC);
+        $stmtSchool = $db->prepare('SELECT is_active FROM schools WHERE id = ?');
+        $stmtSchool->execute([$schoolId]);
+        $schoolRows = $stmtSchool->fetchAll(PDO::FETCH_ASSOC);
+
         if ($schoolRows === [] || (int) $schoolRows[0]['is_active'] !== 1) {
             jsonResponse(400, ['error' => 'Aktif okul seçilmelidir.']);
         }
@@ -123,10 +124,10 @@ try {
             ? (string) $user['id']
             : (string) ($body['teacherUserId'] ?? $user['id']);
 
-        $teacherRows = $db->query(
-            'SELECT id, school_id, role, is_active FROM users WHERE id = ?',
-            [$teacherId]
-        )->fetchArray(LibSQL::LIBSQL_ASSOC);
+        $stmtTeacher = $db->prepare('SELECT id, school_id, role, is_active FROM users WHERE id = ?');
+        $stmtTeacher->execute([$teacherId]);
+        $teacherRows = $stmtTeacher->fetchAll(PDO::FETCH_ASSOC);
+
         if ($teacherRows === [] || $teacherRows[0]['role'] !== 'TEACHER'
             || (int) $teacherRows[0]['is_active'] !== 1
             || $teacherRows[0]['school_id'] !== $schoolId) {
@@ -134,10 +135,10 @@ try {
         }
 
         if ($groupId !== null) {
-            $groupRows = $db->query(
-                'SELECT id, school_id FROM project_groups WHERE id = ?',
-                [$groupId]
-            )->fetchArray(LibSQL::LIBSQL_ASSOC);
+            $stmtGroup = $db->prepare('SELECT id, school_id FROM project_groups WHERE id = ?');
+            $stmtGroup->execute([$groupId]);
+            $groupRows = $stmtGroup->fetchAll(PDO::FETCH_ASSOC);
+
             if ($groupRows === [] || $groupRows[0]['school_id'] !== $schoolId) {
                 jsonResponse(400, ['error' => 'Grup seçilen okula ait olmalıdır.']);
             }
@@ -146,12 +147,14 @@ try {
         $startsAt = gmdate('Y-m-d\TH:i:s\Z', $start);
         $endsAt = gmdate('Y-m-d\TH:i:s\Z', $end);
 
-        $teacherCollision = $db->query(
+        $stmtTeacherCol = $db->prepare(
             "SELECT id FROM activity_plans
              WHERE teacher_user_id = ? AND status != 'IPTAL'
-               AND starts_at < ? AND ends_at > ?",
-            [$teacherId, $endsAt, $startsAt]
-        )->fetchArray(LibSQL::LIBSQL_ASSOC);
+               AND starts_at < ? AND ends_at > ?"
+        );
+        $stmtTeacherCol->execute([$teacherId, $endsAt, $startsAt]);
+        $teacherCollision = $stmtTeacherCol->fetchAll(PDO::FETCH_ASSOC);
+
         if ($teacherCollision !== []) {
             jsonResponse(409, [
                 'error' => 'Sorumlu öğretmen bu saat aralığında başka bir uygulamaya atanmış.',
@@ -159,12 +162,14 @@ try {
             ]);
         }
 
-        $schoolCollision = $db->query(
+        $stmtSchoolCol = $db->prepare(
             "SELECT id FROM activity_plans
              WHERE school_id = ? AND status != 'IPTAL'
-               AND starts_at < ? AND ends_at > ?",
-            [$schoolId, $endsAt, $startsAt]
-        )->fetchArray(LibSQL::LIBSQL_ASSOC);
+               AND starts_at < ? AND ends_at > ?"
+        );
+        $stmtSchoolCol->execute([$schoolId, $endsAt, $startsAt]);
+        $schoolCollision = $stmtSchoolCol->fetchAll(PDO::FETCH_ASSOC);
+
         if ($schoolCollision !== []) {
             jsonResponse(409, [
                 'error' => 'Bu okul için saat aralığında başka etkinlik var.',
@@ -172,26 +177,26 @@ try {
             ]);
         }
 
-        $db->execute(
+        $stmtInsert = $db->prepare(
             'INSERT INTO activity_plans
              (id, activity_id, school_id, group_id, teacher_user_id, assistant_name,
               participant_group, starts_at, ends_at, status, notes, data_status)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-            [
-                $id,
-                $body['activityId'],
-                $schoolId,
-                $groupId,
-                $teacherId,
-                $body['assistantName'] ?? null,
-                $body['participantGroup'] ?? null,
-                $startsAt,
-                $endsAt,
-                $body['status'] ?? 'PLANLANDI',
-                $body['notes'] ?? null,
-                $user['data_status'],
-            ]
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
         );
+        $stmtInsert->execute([
+            $id,
+            $body['activityId'],
+            $schoolId,
+            $groupId,
+            $teacherId,
+            $body['assistantName'] ?? null,
+            $body['participantGroup'] ?? null,
+            $startsAt,
+            $endsAt,
+            $body['status'] ?? 'PLANLANDI',
+            $body['notes'] ?? null,
+            $user['data_status'],
+        ]);
 
         writeAudit((string) $user['id'], 'activity_plan', $id, 'created', [
             'school_id' => $schoolId,
@@ -205,8 +210,10 @@ try {
         jsonResponse(400, ['error' => 'Plan ID zorunludur.']);
     }
 
-    $existingRows = $db->query('SELECT * FROM activity_plans WHERE id = ?', [$id])
-        ->fetchArray(LibSQL::LIBSQL_ASSOC);
+    $stmtExisting = $db->prepare('SELECT * FROM activity_plans WHERE id = ?');
+    $stmtExisting->execute([$id]);
+    $existingRows = $stmtExisting->fetchAll(PDO::FETCH_ASSOC);
+
     if ($existingRows === []) {
         jsonResponse(404, ['error' => 'Plan bulunamadı.']);
     }
@@ -248,22 +255,26 @@ try {
         jsonResponse(400, ['error' => 'Geçerli tarih aralığı girin; bitiş başlangıçtan sonra olmalıdır.']);
     }
 
-    $schoolRows = $db->query('SELECT is_active FROM schools WHERE id = ?', [$schoolId])
-        ->fetchArray(LibSQL::LIBSQL_ASSOC);
+    $stmtSchool2 = $db->prepare('SELECT is_active FROM schools WHERE id = ?');
+    $stmtSchool2->execute([$schoolId]);
+    $schoolRows = $stmtSchool2->fetchAll(PDO::FETCH_ASSOC);
+
     if ($schoolRows === [] || (int) $schoolRows[0]['is_active'] !== 1) {
         jsonResponse(400, ['error' => 'Aktif okul seçilmelidir.']);
     }
 
-    $activityRows = $db->query('SELECT id FROM activities WHERE id = ?', [$activityId])
-        ->fetchArray(LibSQL::LIBSQL_ASSOC);
+    $stmtAct = $db->prepare('SELECT id FROM activities WHERE id = ?');
+    $stmtAct->execute([$activityId]);
+    $activityRows = $stmtAct->fetchAll(PDO::FETCH_ASSOC);
+
     if ($activityRows === []) {
         jsonResponse(400, ['error' => 'Etkinlik bulunamadı.']);
     }
 
-    $teacherRows = $db->query(
-        'SELECT id, school_id, role, is_active FROM users WHERE id = ?',
-        [$teacherId]
-    )->fetchArray(LibSQL::LIBSQL_ASSOC);
+    $stmtTeacher2 = $db->prepare('SELECT id, school_id, role, is_active FROM users WHERE id = ?');
+    $stmtTeacher2->execute([$teacherId]);
+    $teacherRows = $stmtTeacher2->fetchAll(PDO::FETCH_ASSOC);
+
     if ($teacherRows === [] || $teacherRows[0]['role'] !== 'TEACHER'
         || (int) $teacherRows[0]['is_active'] !== 1
         || $teacherRows[0]['school_id'] !== $schoolId) {
@@ -271,8 +282,10 @@ try {
     }
 
     if ($groupId !== null) {
-        $groupRows = $db->query('SELECT id, school_id FROM project_groups WHERE id = ?', [$groupId])
-            ->fetchArray(LibSQL::LIBSQL_ASSOC);
+        $stmtGroup2 = $db->prepare('SELECT id, school_id FROM project_groups WHERE id = ?');
+        $stmtGroup2->execute([$groupId]);
+        $groupRows = $stmtGroup2->fetchAll(PDO::FETCH_ASSOC);
+
         if ($groupRows === [] || $groupRows[0]['school_id'] !== $schoolId) {
             jsonResponse(400, ['error' => 'Grup seçilen okula ait olmalıdır.']);
         }
@@ -283,13 +296,16 @@ try {
 
     $startsAt = gmdate('Y-m-d\TH:i:s\Z', $start);
     $endsAt = gmdate('Y-m-d\TH:i:s\Z', $end);
+
     if (($status ?? $plan['status']) !== 'IPTAL') {
-        $teacherCollision = $db->query(
+        $stmtTeacherCol2 = $db->prepare(
             "SELECT id FROM activity_plans
              WHERE teacher_user_id = ? AND id != ? AND status != 'IPTAL'
-               AND starts_at < ? AND ends_at > ?",
-            [$teacherId, $id, $endsAt, $startsAt]
-        )->fetchArray(LibSQL::LIBSQL_ASSOC);
+               AND starts_at < ? AND ends_at > ?"
+        );
+        $stmtTeacherCol2->execute([$teacherId, $id, $endsAt, $startsAt]);
+        $teacherCollision = $stmtTeacherCol2->fetchAll(PDO::FETCH_ASSOC);
+
         if ($teacherCollision !== []) {
             jsonResponse(409, [
                 'error' => 'Sorumlu öğretmen bu saatte başka bir uygulamaya atanmış.',
@@ -297,12 +313,14 @@ try {
             ]);
         }
 
-        $schoolCollision = $db->query(
+        $stmtSchoolCol2 = $db->prepare(
             "SELECT id FROM activity_plans
              WHERE school_id = ? AND id != ? AND status != 'IPTAL'
-               AND starts_at < ? AND ends_at > ?",
-            [$schoolId, $id, $endsAt, $startsAt]
-        )->fetchArray(LibSQL::LIBSQL_ASSOC);
+               AND starts_at < ? AND ends_at > ?"
+        );
+        $stmtSchoolCol2->execute([$schoolId, $id, $endsAt, $startsAt]);
+        $schoolCollision = $stmtSchoolCol2->fetchAll(PDO::FETCH_ASSOC);
+
         if ($schoolCollision !== []) {
             jsonResponse(409, [
                 'error' => 'Okul takviminde saat çakışması var.',
@@ -311,26 +329,26 @@ try {
         }
     }
 
-    $db->execute(
+    $stmtUpdate = $db->prepare(
         'UPDATE activity_plans
          SET activity_id = ?, school_id = ?, group_id = ?, teacher_user_id = ?,
              starts_at = ?, ends_at = ?, status = COALESCE(?, status),
              notes = COALESCE(?, notes), completion_notes = COALESCE(?, completion_notes),
              updated_at = CURRENT_TIMESTAMP
-         WHERE id = ?',
-        [
-            $activityId,
-            $schoolId,
-            $groupId,
-            $teacherId,
-            $startsAt,
-            $endsAt,
-            $status,
-            $body['notes'] ?? null,
-            $body['completionNotes'] ?? null,
-            $id,
-        ]
+         WHERE id = ?'
     );
+    $stmtUpdate->execute([
+        $activityId,
+        $schoolId,
+        $groupId,
+        $teacherId,
+        $startsAt,
+        $endsAt,
+        $status,
+        $body['notes'] ?? null,
+        $body['completionNotes'] ?? null,
+        $id,
+    ]);
 
     writeAudit((string) $user['id'], 'activity_plan', $id, 'updated', [
         'status' => $status,

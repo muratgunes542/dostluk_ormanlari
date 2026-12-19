@@ -57,6 +57,7 @@ interface ScienceContextType {
     pedagogicalFlags: string[]
   ) => Promise<boolean>;
   saveRubricScore: (studentId: string, activityId: string, dimensionId: string, score: number, feedback?: string) => Promise<boolean>;
+  saveBulkRubricScores: (studentId: string, activityId: string, scores: { dimensionId: string; score: number; feedback?: string }[], batchSubmissionKey: string) => Promise<boolean>;
   transferredQuestion?: ResearchQuestion;
 }
 
@@ -553,45 +554,41 @@ export const ScienceProvider: React.FC<{ children: React.ReactNode }> = ({ child
   };
 
   const saveRubricScore = async (studentId: string, activityId: string, dimensionId: string, score: number, feedback?: string): Promise<boolean> => {
+    return saveBulkRubricScores(studentId, activityId, [{ dimensionId, score, feedback }], `single-${Date.now()}`);
+  };
+
+  const saveBulkRubricScores = async (studentId: string, activityId: string, scores: { dimensionId: string; score: number; feedback?: string }[], batchSubmissionKey: string): Promise<boolean> => {
     if (!currentUser || currentUser.role === 'DEMO_VIEWER' || currentUser.role === 'STUDENT') {
       alert('Bu işlem için öğretmen yetkisi gereklidir.');
       return false;
     }
-
-    const newRubric: RubricScore = {
-      id: `rub-${Date.now()}`,
-      student_id: studentId,
-      activity_id: activityId,
-      dimension_id: dimensionId,
-      score,
-      teacher_id: currentUser.id,
-      feedback,
-      created_at: new Date().toISOString()
-    };
 
     try {
       const res = await fetch('/api/research/rubrics', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          id: newRubric.id,
-          studentId: newRubric.student_id,
-          activityId: newRubric.activity_id,
-          dimensionId: newRubric.dimension_id,
-          score: newRubric.score,
-          feedback: newRubric.feedback
+          studentId,
+          activityId,
+          source: 'TEACHER',
+          batchSubmissionKey,
+          scores
         }),
         credentials: 'include'
       });
 
       if (!res.ok) {
-        throw new Error('Rubrik puanı sunucuya kaydedilemedi');
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || 'Rubrik puanları sunucuya kaydedilemedi');
       }
 
-      setRubricScores(prev => [newRubric, ...prev]);
+      const refreshed = await fetch('/api/research/rubrics', { credentials: 'include' }).then(r => r.ok ? r.json() : null);
+      if (refreshed && Array.isArray(refreshed.rubricScores)) {
+        setRubricScores(refreshed.rubricScores);
+      }
       return true;
     } catch (err: any) {
-      console.error('API call failed for saveRubricScore:', err);
+      console.error('API call failed for saveBulkRubricScores:', err);
       alert(`Rubrik Kaydı Başarısız: ${err.message}`);
       return false;
     }
@@ -617,6 +614,7 @@ export const ScienceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         addReflection,
         addInstructorObservation,
         saveRubricScore,
+        saveBulkRubricScores,
         transferredQuestion
       }}
     >

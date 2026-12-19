@@ -9,37 +9,49 @@ if (requestMethod() !== 'POST') {
 try {
     $body = requestJson();
     $email = trim((string) ($body['email'] ?? ''));
-    $password = trim((string) ($body['password'] ?? ''));
+    $password = (string) ($body['password'] ?? '');
 
     if ($email === '' || $password === '') {
         jsonResponse(400, ['error' => 'Email and password are required']);
     }
 
     $db = getDatabaseConnection();
-    $rows = $db->query(
-        'SELECT * FROM users WHERE LOWER(email) = LOWER(?) AND is_active = 1 LIMIT 1',
-        [strtolower($email)]
-    )->fetchArray(\Darkterminal\TursoHttp\LibSQL::LIBSQL_ASSOC);
+    $hasActive = userHasIsActiveColumn();
 
-    if ($rows === [] && preg_match('/^P-[A-Z0-9]{5}$/i', $email) === 1) {
-        $rows = $db->query(
-            'SELECT u.* FROM users u
+    $stmt = $db->prepare(
+        'SELECT * FROM users
+         WHERE LOWER(email) = LOWER(?)
+         LIMIT 1'
+    );
+    $stmt->execute([$email]);
+    $user = $stmt->fetch(PDO::FETCH_ASSOC);
+
+    if (!$user && preg_match('/^P-[A-Z0-9]{5}$/i', $email) === 1) {
+        $stmt = $db->prepare(
+            'SELECT u.*
+             FROM users u
              JOIN students st ON st.user_id = u.id
              JOIN student_participant_map pm ON pm.student_id = st.id
-             WHERE UPPER(pm.participant_code) = UPPER(?) AND u.is_active = 1
-             LIMIT 1',
-            [$email]
-        )->fetchArray(\Darkterminal\TursoHttp\LibSQL::LIBSQL_ASSOC);
+             WHERE UPPER(pm.participant_code) = UPPER(?)
+             LIMIT 1'
+        );
+        $stmt->execute([$email]);
+        $user = $stmt->fetch(PDO::FETCH_ASSOC);
     }
 
-    if ($rows === [] || !verifyStoredPassword($password, (string) ($rows[0]['password_hash'] ?? ''))) {
+    if (
+        !is_array($user) ||
+        ($hasActive && array_key_exists('is_active', $user) && (int) $user['is_active'] !== 1) ||
+        !verifyStoredPassword($password, (string) ($user['password_hash'] ?? ''))
+    ) {
         jsonResponse(401, ['error' => 'Invalid email or password']);
     }
 
-    $user = $rows[0];
-    if (($user['data_status'] ?? '') === 'DEMO'
-        && ($user['role'] ?? '') !== 'ADMIN'
-        && !isDemoEnvironmentVisible()) {
+    if (
+        ($user['data_status'] ?? '') === 'DEMO' &&
+        ($user['role'] ?? '') !== 'ADMIN' &&
+        !isDemoEnvironmentVisible()
+    ) {
         jsonResponse(401, ['error' => 'DEMO ortamı şu anda gizli.']);
     }
 
@@ -55,11 +67,12 @@ try {
             'role' => $user['role'],
             'school_id' => $user['school_id'],
             'grade_level' => $user['grade_level'],
-            'data_status' => $user['data_status'],
+            'data_status' => $user['data_status'] ?? 'REAL',
         ],
     ]);
 } catch (Throwable $e) {
     error_log('[DOSTLUK_LOGIN] ' . $e->getMessage());
+
     jsonResponse(500, [
         'error' => 'Giriş hizmeti şu anda kullanılamıyor. Sunucu veya veritabanı bağlantısını kontrol edin.',
     ]);

@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "php:serve": "php -S 127.0.0.1:8787 -t backend-php/public",
     "build": "tsc && vite build",
     "lint": "oxlint",
     "preview": "vite preview",

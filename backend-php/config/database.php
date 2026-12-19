@@ -1,41 +1,30 @@
 <?php
 declare(strict_types=1);
 
-use Darkterminal\TursoHttp\LibSQL;
-
-/**
- * Shared Turso/libSQL HTTP client.
- * Connects to the existing database; it never creates or replaces one.
- */
-function getDatabaseConnection(): LibSQL
+function getDatabaseConnection(): PDO
 {
     static $connection = null;
 
-    if ($connection instanceof LibSQL) {
+    if ($connection instanceof PDO) {
         return $connection;
     }
 
-    $databaseUrl = trim((string) (
-        getenv('TURSO_DATABASE_URL')
-        ?: ($_ENV['TURSO_DATABASE_URL'] ?? $_SERVER['TURSO_DATABASE_URL'] ?? '')
-    ));
-    $authToken = trim((string) (
-        getenv('TURSO_AUTH_TOKEN')
-        ?: ($_ENV['TURSO_AUTH_TOKEN'] ?? $_SERVER['TURSO_AUTH_TOKEN'] ?? '')
-    ));
+    $projectRoot = dirname(__DIR__, 2);
+    $dbFile = $projectRoot . DIRECTORY_SEPARATOR . 'backend-php' . DIRECTORY_SEPARATOR . 'storage' . DIRECTORY_SEPARATOR . 'dostluk_local.sqlite';
 
-    if ($databaseUrl === '' || $authToken === '') {
-        throw new RuntimeException('TURSO_DATABASE_URL and TURSO_AUTH_TOKEN must both be configured.');
+    if (!is_file($dbFile)) {
+        throw new RuntimeException('SQLite database file not found: ' . $dbFile);
     }
 
-    if (!extension_loaded('curl')) {
-        throw new RuntimeException('The PHP cURL extension is required for the Turso HTTP connection.');
-    }
+    $connection = new PDO('sqlite:' . $dbFile, null, null, [
+        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+        PDO::ATTR_EMULATE_PREPARES => false,
+    ]);
 
-    if (!str_starts_with($databaseUrl, 'libsql://') && !str_starts_with($databaseUrl, 'https://')) {
-        throw new RuntimeException('TURSO_DATABASE_URL must be a libsql:// or https:// URL.');
-    }
+    $connection->exec('PRAGMA foreign_keys = ON');
+    $connection->exec('PRAGMA busy_timeout = 5000');
+    $connection->exec('PRAGMA journal_mode = WAL');
 
-    $connection = new LibSQL('dbname=' . $databaseUrl . '&authToken=' . $authToken);
     return $connection;
 }

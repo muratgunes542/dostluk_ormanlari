@@ -1,7 +1,7 @@
 import fs from 'fs';import path from 'path';
 const dir=fs.mkdtempSync(path.join(process.env.TEMP||process.cwd(),'.demo-clean-test-'));process.env.TURSO_DATABASE_URL=`file:${path.join(dir,'demo.db')}`;process.env.NODE_ENV='test';
 async function main(){
- const [{db},{runMigrations},{createSession},{default:api}]=await Promise.all([import('../lib/db'),import('./migrate'),import('./auth'),import('../../api/admin/demo-data')]);await runMigrations();
+ const [{db},{runMigrations},{createSession},{default:api}]=await Promise.all([import('../lib/db'),import('./migrate'),import('./auth'),import('../../server-routes/admin/demo-data')]);await runMigrations();
  await db.execute(`INSERT INTO schools(id,name,city,ecological_region,latitude,longitude,data_status) VALUES ('real-school','Real','Test','Test',1,1,'REAL'),('demo-school','Demo','Test','Test',1,1,'DEMO')`);
  await db.execute(`INSERT INTO users(id,name,email,password_hash,role,school_id,data_status) VALUES ('admin','Admin','admin@demo-test.local','x','ADMIN','real-school','REAL'),('demo-admin','Demo Admin','demo-admin@demo-test.local','x','ADMIN','demo-school','DEMO'),('real-user','Real','real@demo-test.local','x','TEACHER','real-school','REAL'),('demo-user','Demo','demo@demo-test.local','x','TEACHER','demo-school','DEMO')`);
  await db.execute(`INSERT INTO project_groups(id,school_id,name,grade_level,data_status) VALUES ('real-group','real-school','Real','5-6','REAL'),('demo-group','demo-school','Demo','5-6','DEMO')`);

@@ -1,9 +1,9 @@
 import { runMigrations } from './migrate';
 import { seedDatabaseUsers } from './seedUsers';
-import exportHandler from '../../api/admin/export';
-import exportDataHandler from '../../api/admin/export-data';
-import usersHandler from '../../api/admin/users';
-import questionsHandler from '../../api/research/questions';
+import exportHandler from '../../server-routes/admin/export';
+import exportDataHandler from '../../server-routes/admin/export-data';
+import usersHandler from '../../server-routes/admin/users';
+import questionsHandler from '../../server-routes/research/questions';
 import { createSession, hashPassword } from './auth';
 import { db } from '../lib/db';
 

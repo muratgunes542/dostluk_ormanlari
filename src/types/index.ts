@@ -217,6 +217,8 @@ export interface RubricScore {
   score: number; // 1: Başlangıç, 2: Gelişiyor, 3: Yeterli, 4: İleri
   teacher_id: string;
   feedback?: string;
+  source?: 'LEGACY' | 'TEACHER' | 'AUTOMATED';
+  evaluated_at?: string;
   created_at: string;
 }
 

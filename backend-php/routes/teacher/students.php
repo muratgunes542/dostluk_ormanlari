@@ -1,8 +1,6 @@
 <?php
 declare(strict_types=1);
 
-use Darkterminal\TursoHttp\LibSQL;
-
 if (requestMethod() !== 'GET') {
     header('Allow: GET');
     jsonResponse(405, ['error' => 'Method not allowed']);
@@ -17,8 +15,8 @@ if (($user['role'] ?? '') !== 'TEACHER') {
 }
 
 try {
-    $students = getDatabaseConnection()->query(
-        'SELECT st.id, st.display_name, st.grade_level, st.group_id, pm.participant_code
+    $db = getDatabaseConnection();
+    $sql = 'SELECT st.id, st.display_name, st.grade_level, st.group_id, pm.participant_code
          FROM students st
          JOIN project_groups g ON g.id = st.group_id
          JOIN schools s ON s.id = g.school_id
@@ -28,9 +26,10 @@ try {
            AND ' . demoVisibilityClause('st') . '
            AND ' . demoVisibilityClause('g') . '
            AND ' . demoVisibilityClause('s') . '
-         ORDER BY st.display_name',
-        [$user['id']]
-    )->fetchArray(LibSQL::LIBSQL_ASSOC);
+         ORDER BY st.display_name';
+    $stmt = $db->prepare($sql);
+    $stmt->execute([$user['id']]);
+    $students = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
     jsonResponse(200, ['students' => $students]);
 } catch (Throwable $e) {

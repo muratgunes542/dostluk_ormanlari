@@ -22,7 +22,7 @@ async function main() {
   const [dbMod, authMod, observationsMod] = await Promise.all([
     import('../lib/db'),
     import('./auth'),
-    import('../../api/research/observations')
+    import('../../server-routes/research/observations')
   ]);
   const { db } = dbMod;
 

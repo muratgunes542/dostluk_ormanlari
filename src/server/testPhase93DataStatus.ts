@@ -24,11 +24,11 @@ async function main() {
       import('./migrate'),
       import('../lib/db'),
       import('./auth'),
-      import('../../api/research/questions'),
-      import('../../api/research/map-points'),
-      import('../../api/research/reflections'),
-      import('../../api/research/rubrics'),
-      import('../../api/admin/export')
+      import('../../server-routes/research/questions'),
+      import('../../server-routes/research/map-points'),
+      import('../../server-routes/research/reflections'),
+      import('../../server-routes/research/rubrics'),
+      import('../../server-routes/admin/export')
     ]);
 
   const { db } = dbMod;

@@ -1,68 +1,50 @@
 <?php
 declare(strict_types=1);
 
-use Darkterminal\TursoHttp\LibSQL;
-
 if (requestMethod() !== 'GET') {
     header('Allow: GET');
-    jsonResponse(405, ['error' => 'Method not allowed']);
+    jsonResponse(405, [
+        'success' => false,
+        'error' => 'Method not allowed',
+    ]);
 }
 
 try {
     $db = getDatabaseConnection();
-    $db->query('SELECT 1')->fetchArray(LibSQL::LIBSQL_ASSOC);
 
-    $foreignKeyRows = $db->query('PRAGMA foreign_keys')->fetchArray(LibSQL::LIBSQL_ASSOC);
-    $foreignKeysActive = (int) ($foreignKeyRows[0]['foreign_keys'] ?? 0) === 1;
+    $result = $db->query('SELECT 1 AS connection_test')->fetch();
 
-    $tableRows = $db->query(
-        "SELECT name FROM sqlite_master
+    if ((int) ($result['connection_test'] ?? 0) !== 1) {
+        throw new RuntimeException('SQLite health check failed.');
+    }
+
+    $version = $db->query('SELECT sqlite_version() AS version')->fetch();
+
+    $tables = $db->query(
+        "SELECT COUNT(*) AS total
+         FROM sqlite_master
          WHERE type = 'table'
-           AND name IN ('users', 'schools', 'schema_migrations')"
-    )->fetchArray(LibSQL::LIBSQL_ASSOC);
-
-    $tables = array_column($tableRows, 'name');
-    $hasRequiredTables = in_array('users', $tables, true)
-        && in_array('schools', $tables, true);
-
-    $migrationVersion = 'unknown';
-    if (in_array('schema_migrations', $tables, true)) {
-        $migrationRows = $db->query(
-            'SELECT version FROM schema_migrations ORDER BY applied_at DESC LIMIT 1'
-        )->fetchArray(LibSQL::LIBSQL_ASSOC);
-        $migrationVersion = (string) ($migrationRows[0]['version'] ?? 'unknown');
-    }
-
-    if (!$hasRequiredTables) {
-        jsonResponse(503, [
-            'status' => 'degraded',
-            'database' => 'connected',
-            'schema' => 'incomplete',
-            'timestamp' => gmdate(DATE_ATOM),
-        ]);
-    }
-
-    $databaseUrl = (string) getenv('TURSO_DATABASE_URL');
-    $databaseHost = parse_url(
-        str_starts_with($databaseUrl, 'libsql://')
-            ? 'https://' . substr($databaseUrl, 9)
-            : $databaseUrl,
-        PHP_URL_HOST
-    );
+         AND name NOT LIKE 'sqlite_%'"
+    )->fetch();
 
     jsonResponse(200, [
+        'success' => true,
         'status' => 'healthy',
+        'message' => 'Dostluk Ormanlari PHP API calisiyor.',
         'database' => 'connected',
-        'databaseLabel' => $databaseHost ?: 'Turso/libSQL',
-        'foreignKeys' => $foreignKeysActive ? 'active' : 'inactive',
-        'migrationVersion' => $migrationVersion,
+        'database_driver' => 'sqlite',
+        'sqlite_version' => $version['version'] ?? null,
+        'table_count' => (int) ($tables['total'] ?? 0),
         'timestamp' => gmdate(DATE_ATOM),
     ]);
+
 } catch (Throwable $e) {
-    error_log('[DOSTLUK_HEALTH] ' . $e->getMessage());
-    jsonResponse(500, [
+    error_log('[PHP_API_HEALTH] ' . $e->getMessage());
+
+    jsonResponse(503, [
+        'success' => false,
         'status' => 'unhealthy',
-        'error' => 'Database connection or health check failed',
-        'timestamp' => gmdate(DATE_ATOM),
+        'database' => 'disconnected',
+        'error' => 'Database connection failed.',
     ]);
 }
